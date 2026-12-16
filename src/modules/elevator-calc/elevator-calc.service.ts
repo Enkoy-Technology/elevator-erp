@@ -20,10 +20,18 @@ import {
   qty2,
   selectGuideRail,
 } from './calc-math';
+import {
+  type FujiLift,
+  fujiSpeed,
+  fujiRange,
+  fujiType,
+  selectFujiLift,
+} from './fuji-catalogue';
 import { hasDoor, hasMachineRoom, VEHICLE_SPECS } from './vehicle-specs';
 import {
   doorForShaft,
   PASSENGER_CAR_HEIGHT_MM,
+  type PassengerLift,
   selectPassengerLift,
   shaftLabel,
   speedForFloors,
@@ -207,11 +215,13 @@ type Resolved = {
 
 /**
  * Complete the request. Standard-lift mode (a passenger-class request
- * carrying a shaft and floors) reads the company's table: the shaft's area
- * picks the lift, the floors give stops, travel (3.5 m a floor) and the speed
- * band, capped at what that lift allows. The technical block is then what the
- * table says — car, shaft, persons — plus the overhead, unless a figure is
- * typed over it, and the shaft's width gives the door. Classic mode requires
+ * carrying a shaft and floors) reads the FUJI catalogue first: the biggest
+ * lift whose shaft fits brings its car, door, pit, overhead, power and
+ * machine room. Where none fits, the company's table is the fallback: the
+ * shaft's area picks the lift, the shaft's width gives the door, and the
+ * overhead is the standard one. Either way the floors give stops, travel
+ * (3.5 m a floor) and the speed band, capped at what that lift allows, and a
+ * figure typed over the table's prints in its place. Classic mode requires
  * every figure and computes the EN 81 geometry.
  */
 const resolve = (
@@ -233,30 +243,60 @@ const resolve = (
     const shaftWidthMm = request.shaftWidthMm!;
     const shaftDepthMm = request.shaftDepthMm!;
     const floors = request.floors!;
-    const { lift, formulaPersons, formulaKg, exact, undersized, largerThanRange } =
-      selectPassengerLift(shaftWidthMm, shaftDepthMm);
-    const carTyped =
-      request.carWidthMmOverride != null && request.carDepthMmOverride != null;
-    const workedOut = `${shaftWidthMm} × ${shaftDepthMm} mm works out at ${formulaPersons.toFixed(1)} persons, ${Number(formulaKg.toFixed(1))} kg`;
-    if (undersized) {
+    // The FUJI catalogue first, the company table as the fallback, and for
+    // a shaft above the catalogue's range (client, 2026-12-16).
+    const range = fujiRange(request.productType, machineRoomType);
+    const aboveRange =
+      range !== null &&
+      shaftWidthMm > range.widthMm &&
+      shaftDepthMm > range.depthMm;
+    const fuji = aboveRange
+      ? null
+      : selectFujiLift(
+          request.productType,
+          machineRoomType,
+          shaftWidthMm,
+          shaftDepthMm,
+        );
+    if (aboveRange) {
       notes.push(
-        `${workedOut}, but no shaft for the ${lift.persons}-person ${lift.loadKg} kg fits inside it; to be confirmed by the manufacturer's drawing.`,
+        `${shaftWidthMm} × ${shaftDepthMm} mm is bigger than every FUJI catalogue shaft (up to ${range.widthMm} × ${range.depthMm} mm); quoted from the company table.`,
       );
-    } else if (!exact) {
+    } else if (!fuji && range !== null) {
       notes.push(
-        `${workedOut}; the nearest standard lift is the ${lift.persons}-person ${lift.loadKg} kg (${shaftLabel(lift)})${lift.range && !carTyped ? `, ${lift.carWidthMm === null ? 'its car size' : "its load's standard car"} to be confirmed by the manufacturer's drawing` : ''}.`,
+        `No FUJI catalogue lift fits ${shaftWidthMm} × ${shaftDepthMm} mm; quoted from the company table.`,
       );
     }
-    if (largerThanRange) {
-      notes.push(
-        `${shaftWidthMm} × ${shaftDepthMm} mm is bigger than the ${largerThanRange} mm range for ${lift.loadKg} kg; ask the manufacturer whether a bigger lift fits.`,
-      );
-    }
+    const lift = fuji
+      ? fujiAsTableRow(fuji)
+      : companyTableLift(request, shaftWidthMm, shaftDepthMm, notes);
     const bandSpeed = speedForFloors(floors);
     const tableSpeed = Math.min(bandSpeed, lift.maxSpeedMs);
     // The speed and the car are typed over the table's on the specification
     // (client, 2026-11-05). Neither is in any price formula.
     const typedSpeed = request.speedMsOverride ?? undefined;
+    // Pit, overhead and power follow the speed printed, as near as the
+    // catalogue has it.
+    const printedSpeed = typedSpeed ?? tableSpeed;
+    const fujiFigures = fuji ? fujiSpeed(fuji, printedSpeed) : null;
+    if (fuji && fujiFigures) {
+      const exact =
+        fuji.shaftWidthMm === shaftWidthMm && fuji.shaftDepthMm === shaftDepthMm;
+      const door =
+        fuji.doorType === null
+          ? ''
+          : fuji.doorType === 'SWING'
+            ? ', side opening'
+            : ', centre opening';
+      notes.push(
+        `FUJI catalogue ${fujiType(fuji, fujiFigures.speedMs)}${door}, for a ${fuji.shaftWidthMm} × ${fuji.shaftDepthMm} mm shaft${exact ? '' : `: the biggest in the catalogue that fits ${shaftWidthMm} × ${shaftDepthMm} mm`}.`,
+      );
+      if (printedSpeed > fujiFigures.speedMs) {
+        notes.push(
+          `Pit, overhead and motor are the catalogue's for ${fujiFigures.speedMs} m/s, its fastest; ${printedSpeed} m/s is above it, to be confirmed by the manufacturer's drawing.`,
+        );
+      }
+    }
     if ((typedSpeed ?? tableSpeed) === tableSpeed && tableSpeed < bandSpeed) {
       notes.push(
         `${floors} floors call for ${bandSpeed} m/s; this lift's maximum is ${lift.maxSpeedMs} m/s, so that is what is quoted.`,
@@ -298,7 +338,14 @@ const resolve = (
         `A ${carWidthMm} × ${carDepthMm} mm car does not fit a ${shaftWidthMm} × ${shaftDepthMm} mm shaft; to be confirmed by the manufacturer's drawing.`,
       );
     }
-    const door = doorForShaft(shaftWidthMm, lift);
+    // A catalogue lift brings its own door; the home lift's table names no
+    // type, so the shaft's width still decides that.
+    const door = fuji
+      ? {
+          doorType: fuji.doorType ?? doorForShaft(shaftWidthMm, lift).doorType,
+          doorWidthMm: fuji.doorWidthMm,
+        }
+      : doorForShaft(shaftWidthMm, lift);
     if (carWidthMm !== null && door.doorWidthMm > carWidthMm) {
       notes.push(
         `A ${door.doorWidthMm} mm door is wider than the ${carWidthMm} mm car; to be confirmed by the manufacturer's drawing.`,
@@ -351,7 +398,16 @@ const resolve = (
       carWidthMm,
       carDepthMm,
       carHeightMm,
-      overheadClearanceMm: STANDARD_OVERHEAD_MM,
+      overheadClearanceMm: fujiFigures?.overheadMm ?? STANDARD_OVERHEAD_MM,
+      ...(fuji && fujiFigures
+        ? {
+            pitDepthMm: fujiFigures.pitMm,
+            motorPowerKw: fujiFigures.powerKw.toFixed(2),
+            // The catalogue gives the room's floor, not its height.
+            machineRoomWidthMm: fuji.machineRoom?.widthMm ?? null,
+            machineRoomDepthMm: fuji.machineRoom?.depthMm ?? null,
+          }
+        : {}),
       // The building's shaft, as entered — what the salesperson typed must
       // be what the spec sheet says. The standard row it maps to is named
       // beside it rather than silently replacing it.
@@ -466,6 +522,56 @@ const resolve = (
 };
 
 /**
+ * The company table's lift for a shaft (the fallback since 2026-12-16), and
+ * what the salesperson is told about the match.
+ */
+const companyTableLift = (
+  request: CalcRequest,
+  shaftWidthMm: number,
+  shaftDepthMm: number,
+  notes: string[],
+): PassengerLift => {
+  const { lift, formulaPersons, formulaKg, exact, undersized, largerThanRange } =
+    selectPassengerLift(shaftWidthMm, shaftDepthMm);
+  const carTyped =
+    request.carWidthMmOverride != null && request.carDepthMmOverride != null;
+  const workedOut = `${shaftWidthMm} × ${shaftDepthMm} mm works out at ${formulaPersons.toFixed(1)} persons, ${Number(formulaKg.toFixed(1))} kg`;
+  if (undersized) {
+    notes.push(
+      `${workedOut}, but no shaft for the ${lift.persons}-person ${lift.loadKg} kg fits inside it; to be confirmed by the manufacturer's drawing.`,
+    );
+  } else if (!exact) {
+    notes.push(
+      `${workedOut}; the nearest standard lift is the ${lift.persons}-person ${lift.loadKg} kg (${shaftLabel(lift)})${lift.range && !carTyped ? `, ${lift.carWidthMm === null ? 'its car size' : "its load's standard car"} to be confirmed by the manufacturer's drawing` : ''}.`,
+    );
+  }
+  if (largerThanRange) {
+    notes.push(
+      `${shaftWidthMm} × ${shaftDepthMm} mm is bigger than the ${largerThanRange} mm range for ${lift.loadKg} kg; ask the manufacturer whether a bigger lift fits.`,
+    );
+  }
+  return lift;
+};
+
+/**
+ * A catalogue lift in the company table's shape, so the speed band, the
+ * typed figures, the label and the price treat it as they treat a row. The
+ * freight tables print no head count: the load gives it, as on a typed load.
+ */
+const fujiAsTableRow = (fuji: FujiLift): PassengerLift => ({
+  persons: fuji.persons ?? passengerCapacity(fuji.loadKg),
+  loadKg: fuji.loadKg,
+  maxSpeedMs: fuji.speeds[fuji.speeds.length - 1]!.speedMs,
+  carWidthMm: fuji.carWidthMm,
+  carDepthMm: fuji.carDepthMm,
+  door: fuji.doorType === 'SWING' ? '2S' : 'CO',
+  doorWidthMm: fuji.doorWidthMm,
+  shaftWidthMm: fuji.shaftWidthMm,
+  shaftDepthMm: fuji.shaftDepthMm,
+  range: null,
+});
+
+/**
  * The persons typed on the specification (client, 2026-10-29), on any
  * product with a rated load: printed as typed, never priced. More persons
  * than the load carries at 75 kg each is quoted, and said.
@@ -528,7 +634,10 @@ const withTypedTravel = (
 /** Floor pitch when only the floor count is known — the client's 3,500 mm per floor. */
 const FLOOR_HEIGHT_M = 3.5;
 
-/** One overhead for every lift, of any size or speed (client, 2026-11-04: "450", in cm). */
+/**
+ * One overhead for every lift, of any size or speed (client, 2026-11-04:
+ * "450", in cm), except a FUJI catalogue lift, which has its own.
+ */
 const STANDARD_OVERHEAD_MM = 4500;
 
 /** The §4.1 EN 81 lift block, for every product with lift geometry on. */

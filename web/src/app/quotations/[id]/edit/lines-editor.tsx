@@ -693,6 +693,18 @@ export const LinesEditor = ({
                               [line.id]: {
                                 ...draftFor(line),
                                 machineRoomType,
+                                // It picks the FUJI table (2026-12-16), so a
+                                // standard lift's typed figures were for another.
+                                ...(isStandardLift(draftFor(line))
+                                  ? {
+                                      capacityKgOverride: '',
+                                      capacityPersonsOverride: '',
+                                      speedMsOverride: '',
+                                      carWidthMmOverride: '',
+                                      carDepthMmOverride: '',
+                                      carHeightMmOverride: '',
+                                    }
+                                  : {}),
                                 // The printed label follows the choice unless
                                 // someone has worded it themselves.
                                 machineRoomLabel:

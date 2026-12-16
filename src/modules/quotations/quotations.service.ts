@@ -289,6 +289,22 @@ export class QuotationsService {
       merged.carDepthMmOverride = dto.carDepthMmOverride;
       merged.carHeightMmOverride = dto.carHeightMmOverride;
     }
+    // The machine room picks the FUJI table (2026-12-16), so a change of it
+    // can name another lift, and what was typed for the old one goes too.
+    const storedMachineRoom =
+      (line.calcInput as { machineRoomType?: string } | null)?.machineRoomType ??
+      'MRL';
+    if (
+      dto.machineRoomType !== undefined &&
+      dto.machineRoomType !== storedMachineRoom
+    ) {
+      merged.capacityKgOverride = dto.capacityKgOverride;
+      merged.capacityPersonsOverride = dto.capacityPersonsOverride;
+      merged.speedMsOverride = dto.speedMsOverride;
+      merged.carWidthMmOverride = dto.carWidthMmOverride;
+      merged.carDepthMmOverride = dto.carDepthMmOverride;
+      merged.carHeightMmOverride = dto.carHeightMmOverride;
+    }
     // A typed travel is also stored as travelHeightM, to print. Merged back
     // as that, a formula or product priced on its rise would price it, and a
     // typed travel is never priced.

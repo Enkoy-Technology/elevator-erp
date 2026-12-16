@@ -154,6 +154,18 @@ LIST_PRICE = base(N)
   (3–200 m), on any lift (client, 2026-11-04). It is printed, never priced. A
   product whose formula uses `Rise`, such as the escalator, sends
   `travelHeightM` instead and takes nothing from the override.
+- A standard lift is read off the FUJI catalogue first (client, 2026-12-16),
+  `fuji-catalogue.ts`: the biggest load whose catalogue shaft fits inside the
+  shaft entered, centre opening before side at the same load. Its car, door,
+  pit, overhead, motor power and machine room W×D replace the company's rules;
+  the speed band is capped at the table's top speed, with a note. The tables by
+  product and machine room: passenger MRL (compact), panoramic = observation
+  MR/MRL, hospital = stretcher (MR) / hospital (MRL), home (either), cargo =
+  freight MR/MRL. A passenger lift with a machine room has no table there. When
+  no catalogue lift fits, or there is no table, the company's rules below apply
+  as the fallback, with a note where a table existed. So does a shaft wider
+  *and* deeper than every shaft in its table: the catalogue says to contact
+  FUJI above its range, and the company table goes up to 3,000 kg.
 - A standard lift's load comes from the company's formula (2026-11-05):
   `persons = shaft_width_m × shaft_depth_m ÷ 0.33`, `load = persons × 75`, taken
   to the nearest of the 14 standard loads (320 to 3,000 kg); exactly between
