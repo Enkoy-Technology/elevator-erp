@@ -221,8 +221,9 @@ export const LiftInputs = ({
           {numberField('floors', 'Number of floors')}
           {travelField('3.5 m × floors')}
           <p className="col-span-2 text-xs text-slate-500">
-            Persons, rated load, speed, car and door follow from the shaft and
-            the floors — the company&apos;s standard passenger table. Edit on
+            Persons, rated load, speed, car and door follow from the shaft, the
+            floors and the machine room — the FUJI catalogue, or the
+            company&apos;s standard table where no catalogue lift fits. Edit on
             the specifications changes the persons, load, speed and car
             printed. Travel height can be typed, or left blank for 3.5 m a
             floor; it does not change the list price.
@@ -268,6 +269,8 @@ export const LiftInputs = ({
               setForm((prev) => ({
                 ...prev,
                 machineRoomType: e.target.value as 'MR' | 'MRL',
+                // It picks the FUJI table, so it can name another lift.
+                ...(standard ? NO_TYPED_SPECS : {}),
               }))
             }
           >
@@ -502,6 +505,30 @@ export const LiftResult = ({
                     'Overhead (mm)',
                     formatNumber(result.technical.overheadClearanceMm),
                   ],
+                  // The FUJI catalogue gives these (2026-12-16); the company
+                  // table does not, so a fallback lift shows none.
+                  ...(result.technical.pitDepthMm === null
+                    ? []
+                    : ([
+                        [
+                          'Pit depth (mm)',
+                          formatNumber(result.technical.pitDepthMm),
+                        ],
+                        [
+                          'Motor (kW)',
+                          formatNumber(result.technical.motorPowerKw, {
+                            decimals: 2,
+                          }),
+                        ],
+                      ] as const)),
+                  ...(result.technical.machineRoomWidthMm === null
+                    ? []
+                    : ([
+                        [
+                          'Machine room W×D (mm)',
+                          `${formatNumber(result.technical.machineRoomWidthMm)} × ${formatNumber(result.technical.machineRoomDepthMm)}`,
+                        ],
+                      ] as const)),
                 ] as const
               ).map(cell)}
             </dl>

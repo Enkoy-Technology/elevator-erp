@@ -723,6 +723,9 @@ describe('ElevatorCalcService', () => {
         shaftWidthMm: 1600,
         shaftDepthMm: 1850,
         floors: 8,
+        // A passenger lift with a machine room has no FUJI table, so these
+        // read the company table: the fallback since 2026-12-16.
+        machineRoomType: 'MR',
         marginPercent: 0,
         taxPercent: 0,
         ...extra,
@@ -735,6 +738,271 @@ describe('ElevatorCalcService', () => {
         expect(result.input.capacityKg).toBe(630);
         expect(result.technical.productType).toBe(productType);
       }
+    });
+
+    describe('the FUJI catalogue first, the company table as fallback (client, 2026-12-16)', () => {
+      const fuji = (extra: Partial<CalcRequest>) =>
+        standard({ machineRoomType: 'MRL', ...extra });
+
+      it('reads an exact shaft off the catalogue: load, car, door, pit, overhead and power', async () => {
+        const { input, technical, notes } = await fuji({
+          shaftWidthMm: 1800,
+          shaftDepthMm: 1800,
+        });
+        // The company formula makes this 800 kg; the catalogue's 630 kg row is this shaft.
+        expect(input).toMatchObject({
+          capacityKg: 630,
+          speedMs: 1,
+          doorType: 'CENTER_OPEN',
+          doorWidthMm: 800,
+        });
+        expect(technical).toMatchObject({
+          capacityPersons: 8,
+          carWidthMm: 1100,
+          carDepthMm: 1400,
+          pitDepthMm: 1500,
+          overheadClearanceMm: 4400,
+          motorPowerKw: '4.00',
+          machineRoomWidthMm: null,
+          standardLift: '8-person lift, 1800 × 1800 mm standard shaft',
+        });
+        expect(notes).toEqual([
+          'FUJI catalogue TKJW630/1.0, centre opening, for a 1800 × 1800 mm shaft.',
+        ]);
+      });
+
+      it('takes the biggest load whose shaft fits, and says which', async () => {
+        const { input, notes } = await fuji({
+          shaftWidthMm: 2250,
+          shaftDepthMm: 1950,
+        });
+        expect(input.capacityKg).toBe(800);
+        expect(notes).toEqual([
+          'FUJI catalogue TKJW800/1.0, centre opening, for a 2100 × 1800 mm shaft: the biggest in the catalogue that fits 2250 × 1950 mm.',
+        ]);
+      });
+
+      it('takes a side-opening row where only it fits, with its machine room', async () => {
+        // TGJ1000 with the deep car: centre opening needs 2000 wide, side 1900.
+        const { input, technical } = await standard({
+          productType: 'PANORAMIC',
+          shaftWidthMm: 1950,
+          shaftDepthMm: 2600,
+        });
+        expect(input).toMatchObject({
+          capacityKg: 1000,
+          doorType: 'SWING',
+          doorWidthMm: 900,
+        });
+        expect(technical).toMatchObject({
+          carWidthMm: 1100,
+          carDepthMm: 2100,
+          machineRoomWidthMm: 1900,
+          machineRoomDepthMm: 2600,
+        });
+      });
+
+      it('takes pit, overhead and power at the speed the floors give, capped at the table', async () => {
+        const at = async (floors: number) => {
+          const { input, technical, notes } = await fuji({
+            shaftWidthMm: 1800,
+            shaftDepthMm: 1800,
+            floors,
+          });
+          return { input, technical, notes };
+        };
+        expect((await at(12)).technical).toMatchObject({
+          pitDepthMm: 1600,
+          overheadClearanceMm: 4500,
+          motorPowerKw: '6.00',
+        });
+        const capped = await at(22);
+        expect(capped.input.speedMs).toBe(1.75);
+        expect(capped.technical).toMatchObject({
+          overheadClearanceMm: 4600,
+          motorPowerKw: '7.00',
+        });
+        expect(capped.notes).toContain(
+          "22 floors call for 2 m/s; this lift's maximum is 1.75 m/s, so that is what is quoted.",
+        );
+      });
+
+      it('follows a typed speed to its row, without touching the price', async () => {
+        const base = await fuji({ shaftWidthMm: 1800, shaftDepthMm: 1800 });
+        const typed = await fuji({
+          shaftWidthMm: 1800,
+          shaftDepthMm: 1800,
+          speedMsOverride: 1.5,
+        });
+        expect(typed.technical).toMatchObject({
+          pitDepthMm: 1600,
+          overheadClearanceMm: 4500,
+          motorPowerKw: '6.00',
+        });
+        expect(typed.notes[0]).toContain('TKJW630/1.5');
+        expect(typed.pricing.totalPrice).toBe(base.pricing.totalPrice);
+      });
+
+      it('reads the catalogue for a passenger lift sent with no machine room: MRL is the default', async () => {
+        const { input, notes } = await standard({
+          machineRoomType: undefined,
+          shaftWidthMm: 1800,
+          shaftDepthMm: 1800,
+        });
+        expect(input).toMatchObject({ machineRoomType: 'MRL', capacityKg: 630 });
+        expect(notes[0]).toContain('FUJI catalogue TKJW630');
+      });
+
+      it("prices a typed load as the catalogue's lift, not as typed", async () => {
+        const base = await fuji({ shaftWidthMm: 1800, shaftDepthMm: 1800 });
+        const typed = await fuji({
+          shaftWidthMm: 1800,
+          shaftDepthMm: 1800,
+          capacityKgOverride: 1000,
+        });
+        expect(typed.input.capacityKg).toBe(1000);
+        expect(typed.pricing.totalPrice).toBe(base.pricing.totalPrice);
+      });
+
+      it("takes a typed speed between rows to the faster row's pit and overhead, never a slower one's", async () => {
+        const { technical, notes } = await fuji({
+          shaftWidthMm: 1800,
+          shaftDepthMm: 1800,
+          speedMsOverride: 1.6,
+        });
+        expect(technical).toMatchObject({
+          overheadClearanceMm: 4600,
+          motorPowerKw: '7.00',
+        });
+        expect(notes[0]).toContain('TKJW630/1.75');
+      });
+
+      it('says so when a typed speed is above the catalogue', async () => {
+        const { technical, notes } = await fuji({
+          shaftWidthMm: 1800,
+          shaftDepthMm: 1800,
+          speedMsOverride: 2.5,
+        });
+        expect(technical.overheadClearanceMm).toBe(4600);
+        expect(notes).toContain(
+          "Pit, overhead and motor are the catalogue's for 1.75 m/s, its fastest; 2.5 m/s is above it, to be confirmed by the manufacturer's drawing.",
+        );
+      });
+
+      it('reads a hospital lift off the stretcher table with a machine room, the hospital one without', async () => {
+        const hospital = (machineRoomType: 'MR' | 'MRL') =>
+          standard({
+            productType: 'HOSPITAL',
+            machineRoomType,
+            shaftWidthMm: 2600,
+            shaftDepthMm: 2850,
+          });
+        const mr = await hospital('MR');
+        expect(mr.notes[0]).toContain('TBJ1600/1.0, centre opening');
+        expect(mr.technical).toMatchObject({
+          pitDepthMm: 1400,
+          machineRoomWidthMm: 2500,
+          machineRoomDepthMm: 2850,
+        });
+        const mrl = await hospital('MRL');
+        expect(mrl.notes[0]).toContain('TKJW1600/1.0, centre opening');
+        expect(mrl.technical).toMatchObject({
+          pitDepthMm: 1600,
+          machineRoomWidthMm: null,
+        });
+      });
+
+      it('falls back to the company table when no catalogue lift fits, and says so', async () => {
+        const { input, technical, notes } = await fuji({
+          shaftWidthMm: 1700,
+          shaftDepthMm: 1700,
+        });
+        expect(notes[0]).toBe(
+          'No FUJI catalogue lift fits 1700 × 1700 mm; quoted from the company table.',
+        );
+        expect(input.capacityKg).toBe(
+          selectPassengerLift(1700, 1700).lift.loadKg,
+        );
+        expect(technical).toMatchObject({
+          overheadClearanceMm: 4500,
+          pitDepthMm: null,
+          motorPowerKw: null,
+        });
+      });
+
+      it("quotes a shaft above the catalogue's range from the company table, and one beyond it in a single direction from the catalogue", async () => {
+        const big = await fuji({ shaftWidthMm: 4000, shaftDepthMm: 3300 });
+        expect(big.input.capacityKg).toBe(
+          selectPassengerLift(4000, 3300).lift.loadKg,
+        );
+        expect(big.input.capacityKg).toBeGreaterThan(1600);
+        expect(big.notes[0]).toBe(
+          '4000 × 3300 mm is bigger than every FUJI catalogue shaft (up to 2800 × 2250 mm); quoted from the company table.',
+        );
+        // Wider than any, but no deeper: the 1350 kg (2700 × 2000) still fits.
+        const wide = await fuji({ shaftWidthMm: 4000, shaftDepthMm: 2000 });
+        expect(wide.input.capacityKg).toBe(1350);
+        expect(wide.notes[0]).toContain('FUJI catalogue TKJW1350');
+      });
+
+      it('keeps a passenger lift with a machine room on the company table, unremarked', async () => {
+        const { notes, technical } = await standard({
+          shaftWidthMm: 1800,
+          shaftDepthMm: 1800,
+        });
+        expect(notes.join(' ')).not.toContain('FUJI');
+        expect(technical.pitDepthMm).toBeNull();
+      });
+
+      it('holds a round observation shaft at its full depth', async () => {
+        const panoramic = (shaftDepthMm: number) =>
+          fuji({ productType: 'PANORAMIC', shaftWidthMm: 2400, shaftDepthMm });
+        expect((await panoramic(2000)).input.capacityKg).toBe(450);
+        expect((await panoramic(1999)).notes[0]).toContain(
+          'No FUJI catalogue lift fits',
+        );
+      });
+
+      it('quotes a home lift at its one speed, the shaft still deciding its door type', async () => {
+        const { input, technical, notes } = await fuji({
+          productType: 'HOME',
+          shaftWidthMm: 1700,
+          shaftDepthMm: 1600,
+        });
+        expect(input).toMatchObject({
+          capacityKg: 400,
+          speedMs: 0.4,
+          doorType: 'CENTER_OPEN',
+          doorWidthMm: 700,
+        });
+        expect(technical).toMatchObject({
+          capacityPersons: 5,
+          pitDepthMm: 500,
+          overheadClearanceMm: 3200,
+        });
+        expect(notes).toContain(
+          "8 floors call for 1 m/s; this lift's maximum is 0.4 m/s, so that is what is quoted.",
+        );
+      });
+
+      it('gives a freight lift, which prints no head count, the persons its load carries', async () => {
+        const { input, technical } = await standard({
+          productType: 'CARGO',
+          shaftWidthMm: 2500,
+          shaftDepthMm: 2800,
+        });
+        expect(input).toMatchObject({
+          capacityKg: 1600,
+          speedMs: 1,
+          doorType: 'SWING',
+          doorWidthMm: 1400,
+        });
+        expect(technical).toMatchObject({
+          capacityPersons: 21,
+          overheadClearanceMm: 4200,
+          motorPowerKw: '10.40',
+        });
+      });
     });
 
     describe('the company formula picks the load (2026-11-05)', () => {

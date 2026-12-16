@@ -778,6 +778,22 @@ describe('QuotationsService', () => {
         }
       });
 
+      it('drops a typed speed and car when the machine room changes, since it picks the FUJI table', async () => {
+        stored({ ...TYPED, machineRoomType: 'MRL' });
+        await service.updateLine(user, draft.id, 'line-1', {
+          machineRoomType: 'MR',
+        });
+        const [, request] = calc.calculateSpecs.mock.calls.at(-1)!;
+        for (const key of Object.keys(TYPED) as (keyof typeof TYPED)[]) {
+          expect(request[key]).toBeUndefined();
+        }
+        stored({ ...TYPED, machineRoomType: 'MRL' });
+        await service.updateLine(user, draft.id, 'line-1', {
+          machineRoomType: 'MRL',
+        });
+        expect(calc.calculateSpecs.mock.calls.at(-1)![1]).toMatchObject(TYPED);
+      });
+
       it('does not hand a typed speed to the next product as its real one', async () => {
         stored({ ...TYPED, speedMs: 1.6 });
         await service.updateLine(user, draft.id, 'line-1', {
