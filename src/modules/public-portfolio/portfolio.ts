@@ -1,4 +1,8 @@
 import type { AssetStatus } from '../../database/schema/assets';
+import type {
+  assetCategoryEnum,
+  customerTypeEnum,
+} from '../../database/schema/enums';
 import type { ProjectStatus } from '../../database/schema/projects';
 import type {
   PortfolioEntryDto,
@@ -14,6 +18,9 @@ import type {
  * written field by field, so a column added to a row can never leak.
  */
 
+type AssetCategory = (typeof assetCategoryEnum.enumValues)[number];
+type CustomerType = (typeof customerTypeEnum.enumValues)[number];
+
 export interface PortfolioProjectRow {
   id: string;
   name: string;
@@ -23,12 +30,15 @@ export interface PortfolioProjectRow {
   status: ProjectStatus;
   /** product_types.name of the project's product, when it has one. */
   productTypeName: string | null;
+  /** The project customer's type. Filtering only — never published. */
+  customerType: CustomerType;
 }
 
 /** An asset registered against a project: a lift being delivered or installed. */
 export interface PortfolioLiftRow {
   id: string;
   projectId: string;
+  category: AssetCategory;
   status: AssetStatus;
   specSummary: string | null;
 }
@@ -58,7 +68,12 @@ export interface PortfolioMaintainedAssetRow {
   name: string;
   buildingName: string | null;
   specSummary: string | null;
+  category: AssetCategory;
   status: AssetStatus;
+  /** The maintenance customer's type. Filtering only — never published. */
+  customerType: CustomerType;
+  /** Type of the customer the asset is sold to, if any. Filtering only. */
+  assetCustomerType: CustomerType | null;
 }
 
 export interface PortfolioSource {
@@ -125,9 +140,21 @@ const STATUS_ORDER: Record<PortfolioStatus, number> = {
 // publish the line below it. A trailing full stop is trimmed off the value.
 const BRAND_RE = /Brand:[ \t]*([^\n/;,]+)/i;
 
-const isLive = <T extends { status: AssetStatus }>(
+/** Lifts and escalators are the website's units; stairs and other kit are not. */
+const UNIT_CATEGORIES: ReadonlySet<AssetCategory> = new Set([
+  'ELEVATOR',
+  'ESCALATOR',
+]);
+
+/** A lift or escalator that is not decommissioned. */
+const isUnit = <T extends { status: AssetStatus; category: AssetCategory }>(
   row: T,
-): row is T & { status: LiveLiftStatus } => row.status !== 'DECOMMISSIONED';
+): row is T & { status: LiveLiftStatus } =>
+  row.status !== 'DECOMMISSIONED' && UNIT_CATEGORIES.has(row.category);
+
+/** Private individuals' buildings stay off the website. */
+const isResidential = (type: CustomerType | null): boolean =>
+  type === 'RESIDENTIAL';
 
 const clean = (value: string | null | undefined): string | null => {
   const trimmed = value?.trim();
@@ -264,13 +291,13 @@ export const buildPortfolio = (
   now: Date,
 ): PortfolioResponseDto => {
   const linesByProject = latestContractLines(source.contractLines);
-  const liftsByProject = groupBy(source.lifts.filter(isLive), (lift) => lift.projectId);
+  const liftsByProject = groupBy(source.lifts.filter(isUnit), (lift) => lift.projectId);
   const projectsById = new Map(source.projects.map((project) => [project.id, project]));
   const entries: PortfolioEntryDto[] = [];
 
   for (const project of source.projects) {
     const status = PROJECT_STATUS[project.status];
-    if (!status) {
+    if (!status || isResidential(project.customerType)) {
       continue;
     }
     const lifts = liftsByProject.get(project.id) ?? [];
@@ -293,11 +320,12 @@ export const buildPortfolio = (
     );
   }
 
-  // One entry per site. An asset under two active contracts counts once;
-  // sorting by id first makes the group's first asset the lowest id.
+  // One entry per site, of lifts and escalators only. An asset under two
+  // active contracts counts once; sorting by id first makes the group's
+  // first asset the lowest id.
   const maintained = [
     ...new Map(
-      source.maintainedAssets.filter(isLive).map((asset) => [asset.id, asset]),
+      source.maintainedAssets.filter(isUnit).map((asset) => [asset.id, asset]),
     ).values(),
   ].sort((a, b) => (a.id < b.id ? -1 : 1));
   const sites = groupBy(maintained, (asset) => {
@@ -310,6 +338,16 @@ export const buildPortfolio = (
   for (const group of sites.values()) {
     const first = group[0]!;
     const project = first.projectId ? projectsById.get(first.projectId) : undefined;
+    if (
+      isResidential(project?.customerType ?? null) ||
+      group.some(
+        (asset) =>
+          isResidential(asset.customerType) ||
+          isResidential(asset.assetCustomerType),
+      )
+    ) {
+      continue;
+    }
     entries.push(
       entry({
         id: `m-${first.projectId ?? first.id}`,

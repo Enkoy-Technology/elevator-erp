@@ -81,7 +81,7 @@ describe('Public portfolio: one configured tenant, allow-listed fields only', ()
     const project = (
       name: string,
       status: string,
-      extra: { building?: string; line1?: string } = {},
+      extra: { building?: string; line1?: string; customer?: string } = {},
     ) =>
       insert(
         `insert into projects (tenant_id, customer_id, name, status, building_name,
@@ -89,28 +89,48 @@ describe('Public portfolio: one configured tenant, allow-listed fields only', ()
            site_longitude, notes, quoted_amount_etb, contract_amount_etb, product_type)
          values ($1, $2, $3, $4, $5, $6, 'PRIVATE line 2', 'Addis Ababa', 9.0123456,
            38.7654321, 'PRIVATE notes', '7777777.00', '7777777.00', 'PASSENGER')`,
-        [tenantId, customerId, name, status, extra.building ?? null, extra.line1 ?? null],
+        [
+          tenantId,
+          extra.customer ?? customerId,
+          name,
+          status,
+          extra.building ?? null,
+          extra.line1 ?? null,
+        ],
       );
     const lift = (
       projectId: string | null,
       status: string,
       name: string,
-      building: string | null = null,
-      spec: string | null = null,
+      opts: {
+        building?: string;
+        spec?: string;
+        category?: string;
+        customer?: string;
+      } = {},
     ) =>
       insert(
         `insert into assets (tenant_id, customer_id, project_id, category, name,
            building_name, spec_summary, status, serial_number, notes, location_notes)
-         values ($1, $2, $3, 'ELEVATOR', $4, $5, $6, $7, 'PRIVATE-SERIAL',
+         values ($1, $2, $3, $4, $5, $6, $7, $8, 'PRIVATE-SERIAL',
            'PRIVATE notes', 'PRIVATE location')`,
-        [tenantId, customerId, projectId, name, building, spec, status],
+        [
+          tenantId,
+          opts.customer ?? customerId,
+          projectId,
+          opts.category ?? 'ELEVATOR',
+          name,
+          opts.building ?? null,
+          opts.spec ?? null,
+          status,
+        ],
       );
-    const maintain = (assetId: string, status = 'ACTIVE') =>
+    const maintain = (assetId: string, status = 'ACTIVE', customer = customerId) =>
       insert(
         `insert into maintenance_contracts (tenant_id, asset_id, customer_id, status,
            start_date, next_service_at, monthly_fee_etb, notes)
          values ($1, $2, $3, $4, current_date, current_date, '6666666.00', 'PRIVATE notes')`,
-        [tenantId, assetId, customerId, status],
+        [tenantId, assetId, customer, status],
       );
 
     if (tag === 'B') {
@@ -120,7 +140,9 @@ describe('Public portfolio: one configured tenant, allow-listed fields only', ()
       });
       ids.bProject = bProject;
       await maintain(
-        await lift(null, 'ACTIVE', 'PRIVATE tenant B lift', 'PRIVATE tenant B mall'),
+        await lift(null, 'ACTIVE', 'PRIVATE tenant B lift', {
+          building: 'PRIVATE tenant B mall',
+        }),
       );
       return;
     }
@@ -129,19 +151,24 @@ describe('Public portfolio: one configured tenant, allow-listed fields only', ()
       building: 'Alpha Tower',
       line1: 'Bole Road',
     });
-    const completedLift = await lift(
-      ids.completed,
-      'ACTIVE',
-      'Alpha Lift 1',
-      null,
-      'Brand: Sigma\nCapacity: 630 kg',
-    );
+    const completedLift = await lift(ids.completed, 'ACTIVE', 'Alpha Lift 1', {
+      spec: 'Brand: Sigma\nCapacity: 630 kg',
+    });
     await maintain(completedLift);
 
     ids.ongoing = await project('Beta Residences', 'EXECUTION');
-    await lift(ids.ongoing, 'AT_SITE', 'Beta Lift 1', null, 'Brand: Fuji');
-    await lift(ids.ongoing, 'ACTIVE', 'Beta Lift 2', null, 'Brand: Fuji / VVVF');
-    await lift(ids.ongoing, 'DECOMMISSIONED', 'Beta Lift 3', null, 'Brand: Otis');
+    await lift(ids.ongoing, 'AT_SITE', 'Beta Lift 1', { spec: 'Brand: Fuji' });
+    await lift(ids.ongoing, 'ACTIVE', 'Beta Lift 2', { spec: 'Brand: Fuji / VVVF' });
+    await lift(ids.ongoing, 'DECOMMISSIONED', 'Beta Lift 3', { spec: 'Brand: Otis' });
+    // Not lifts: they change neither units, progress, stage nor brand.
+    await lift(ids.ongoing, 'ON_ORDER', 'Beta Stairs', {
+      spec: 'Brand: PRIVATE stairs',
+      category: 'STAIRS',
+    });
+    await lift(ids.ongoing, 'ON_ORDER', 'Beta Generator', {
+      spec: 'Brand: PRIVATE genset',
+      category: 'OTHER',
+    });
 
     // quotation -> proforma (with lines) -> contract, for one project.
     const contractChain = async (
@@ -210,19 +237,66 @@ describe('Public portfolio: one configured tenant, allow-listed fields only', ()
     await project('Cancelled A', 'CANCELLED');
 
     // A maintained lift with no project: its own site, named by its building.
-    ids.siteAsset = await lift(null, 'ACTIVE', 'Delta Lift', 'Delta Mall');
+    ids.siteAsset = await lift(null, 'ACTIVE', 'Delta Lift', { building: 'Delta Mall' });
     await maintain(ids.siteAsset);
+    // An escalator in the same mall counts as a unit; its stairs do not.
+    ids.siteEscalator = await lift(null, 'ACTIVE', 'Delta Escalator', {
+      building: 'Delta Mall',
+      category: 'ESCALATOR',
+    });
+    await maintain(ids.siteEscalator);
+    await maintain(
+      await lift(null, 'ACTIVE', 'Delta Stairs', { building: 'Delta Mall', category: 'STAIRS' }),
+    );
+    // A maintained site with no lift or escalator is not listed at all.
+    await maintain(
+      await lift(null, 'ACTIVE', 'PRIVATE kit', { building: 'PRIVATE kit site', category: 'OTHER' }),
+    );
+
+    // A private individual: neither their project nor any of their
+    // maintained lifts may appear.
+    const person = await insert(
+      `insert into customers (tenant_id, name, phone, customer_type)
+       values ($1, 'PRIVATE residential person', '+251911000222', 'RESIDENTIAL')`,
+      [tenantId],
+    );
+    ids.person = person;
+    const villa = await project('PRIVATE villa project', 'COMPLETED', {
+      building: 'PRIVATE villa',
+      customer: person,
+    });
+    await maintain(
+      await lift(villa, 'ACTIVE', 'PRIVATE villa lift', { customer: person }),
+      'ACTIVE',
+      person,
+    );
+    await project('PRIVATE residential build', 'EXECUTION', { customer: person });
+    await maintain(
+      await lift(null, 'ACTIVE', 'PRIVATE flat lift', { building: 'PRIVATE flat', customer: person }),
+      'ACTIVE',
+      person,
+    );
 
     // None of these may appear: maintenance that is not ACTIVE, a deleted
     // maintenance contract, a deleted asset, a deleted project.
-    await maintain(await lift(null, 'ACTIVE', 'PRIVATE paused', 'PRIVATE paused site'), 'PAUSED');
-    await maintain(await lift(null, 'ACTIVE', 'PRIVATE ended', 'PRIVATE ended site'), 'ENDED');
-    const deletedContractAsset = await lift(null, 'ACTIVE', 'PRIVATE x', 'PRIVATE deleted contract');
+    await maintain(
+      await lift(null, 'ACTIVE', 'PRIVATE paused', { building: 'PRIVATE paused site' }),
+      'PAUSED',
+    );
+    await maintain(
+      await lift(null, 'ACTIVE', 'PRIVATE ended', { building: 'PRIVATE ended site' }),
+      'ENDED',
+    );
+    const deletedContractAsset = await lift(null, 'ACTIVE', 'PRIVATE x', {
+      building: 'PRIVATE deleted contract',
+    });
     await adminPool.query(
       `update maintenance_contracts set deleted_at = now() where id = $1`,
       [await maintain(deletedContractAsset)],
     );
-    const deletedAsset = await lift(null, 'ACTIVE', 'PRIVATE y', 'PRIVATE deleted asset');
+    const deletedAsset = await lift(null, 'ACTIVE', 'PRIVATE y', {
+      building: 'PRIVATE deleted asset',
+    });
     await maintain(deletedAsset);
     await adminPool.query(`update assets set deleted_at = now() where id = $1`, [deletedAsset]);
     const deletedProject = await project('PRIVATE deleted project', 'COMPLETED');
@@ -300,6 +374,28 @@ describe('Public portfolio: one configured tenant, allow-listed fields only', ()
   const get = () =>
     request(app.getHttpServer() as Server).get('/public/portfolio');
 
+  // First, while the per-process response cache is still empty: a 404 is
+  // never cached, but a 200 would be served for five minutes.
+  it('404s while the configured tenant is suspended, without saying why', async () => {
+    if (!available) {
+      return;
+    }
+    await adminPool.query(
+      `update tenants set subscription_status = 'SUSPENDED' where id = $1`,
+      [ids.ATenant],
+    );
+    try {
+      const response = await get().expect(404);
+      expect(response.headers['cache-control']).not.toBe('public, max-age=300');
+      expect(JSON.stringify(response.body)).not.toMatch(/SUSPENDED|slug|tenant/i);
+    } finally {
+      await adminPool.query(
+        `update tenants set subscription_status = 'ACTIVE' where id = $1`,
+        [ids.ATenant],
+      );
+    }
+  });
+
   it('serves the configured tenant without a token, cacheable for five minutes', async () => {
     if (!available) {
       return;
@@ -362,11 +458,12 @@ describe('Public portfolio: one configured tenant, allow-listed fields only', ()
         stage: null,
       },
       {
-        id: `m-${ids.siteAsset}`,
+        // The lift and the escalator; the stairs are not a unit.
+        id: `m-${[ids.siteAsset!, ids.siteEscalator!].sort()[0]}`,
         status: 'maintenance',
         name: 'Delta Mall',
         location: null,
-        units: 1,
+        units: 2,
         brand: null,
         productType: null,
         floors: null,
@@ -376,6 +473,17 @@ describe('Public portfolio: one configured tenant, allow-listed fields only', ()
       },
     ]);
     expect(Number.isNaN(Date.parse(body.generatedAt))).toBe(false);
+
+    // Built once per five minutes per process: a project added now is not
+    // seen until then, and the same body comes back.
+    await adminPool.query(
+      `insert into projects (tenant_id, customer_id, name, status)
+       values ($1, $2, 'Late Addition', 'COMPLETED')`,
+      [ids.ATenant, ids.ACustomer],
+    );
+    const again = await get().expect(200);
+    expect(again.headers['cache-control']).toBe('public, max-age=300');
+    expect(again.body).toEqual(body);
   });
 
   it('never returns another tenant’s rows or a private column', async () => {
@@ -383,35 +491,16 @@ describe('Public portfolio: one configured tenant, allow-listed fields only', ()
       return;
     }
     const text = JSON.stringify((await get().expect(200)).body);
-    expect(text).not.toMatch(/PRIVATE|7777777|6666666|5555555|4444444|9\.0123|38\.765|\+251911000111/);
+    expect(text).not.toMatch(/PRIVATE|7777777|6666666|5555555|4444444|9\.0123|38\.765|\+251911000(111|222)/);
     for (const id of [
       ids.ATenant,
       ids.BTenant,
       ids.ACustomer,
       ids.BCustomer,
       ids.bProject,
+      ids.person,
     ]) {
       expect(text).not.toContain(id!);
-    }
-  });
-
-  it('404s once the configured tenant is suspended, without saying why', async () => {
-    if (!available) {
-      return;
-    }
-    await adminPool.query(
-      `update tenants set subscription_status = 'SUSPENDED' where id = $1`,
-      [ids.ATenant],
-    );
-    try {
-      const response = await get().expect(404);
-      expect(response.headers['cache-control']).not.toBe('public, max-age=300');
-      expect(JSON.stringify(response.body)).not.toMatch(/SUSPENDED|slug|tenant/i);
-    } finally {
-      await adminPool.query(
-        `update tenants set subscription_status = 'ACTIVE' where id = $1`,
-        [ids.ATenant],
-      );
     }
   });
 });

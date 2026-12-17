@@ -22,6 +22,7 @@ const project = (
   siteCity: null,
   status: 'COMPLETED',
   productTypeName: null,
+  customerType: 'COMMERCIAL',
   ...overrides,
 });
 
@@ -30,7 +31,8 @@ const lift = (
   projectId: string,
   status: AssetStatus,
   specSummary: string | null = null,
-): PortfolioLiftRow => ({ id, projectId, status, specSummary });
+  category: PortfolioLiftRow['category'] = 'ELEVATOR',
+): PortfolioLiftRow => ({ id, projectId, category, status, specSummary });
 
 const line = (
   projectId: string,
@@ -57,7 +59,10 @@ const maintained = (
   name: `Lift ${id}`,
   buildingName: null,
   specSummary: null,
+  category: 'ELEVATOR',
   status: 'ACTIVE',
+  customerType: 'COMMERCIAL',
+  assetCustomerType: null,
   ...overrides,
 });
 
@@ -359,6 +364,83 @@ describe('buildPortfolio', () => {
         ],
       }).projects;
       expect(entry?.units).toBe(1);
+    });
+  });
+
+  describe('private individuals', () => {
+    it('leaves out every project whose customer is residential', () => {
+      const result = build({
+        projects: [
+          project('home', { status: 'COMPLETED', customerType: 'RESIDENTIAL' }),
+          project('villa', { status: 'EXECUTION', customerType: 'RESIDENTIAL' }),
+          project('office', { status: 'COMPLETED', customerType: 'COMMERCIAL' }),
+          project('ministry', { status: 'CONTRACT', customerType: 'GOVERNMENT' }),
+        ],
+      }).projects;
+      // Completed first, then ongoing.
+      expect(result.map((p) => p.id)).toEqual(['p-office', 'p-ministry']);
+    });
+
+    it('leaves out a maintained site when its project, maintenance or asset customer is residential', () => {
+      const result = build({
+        projects: [
+          project('home', { status: 'COMPLETED', customerType: 'RESIDENTIAL', name: 'Home' }),
+        ],
+        maintainedAssets: [
+          // The project's customer is a private person, the contract is not.
+          maintained('a1', { projectId: 'home' }),
+          // The maintenance customer is a private person.
+          maintained('a2', { buildingName: 'Villa', customerType: 'RESIDENTIAL' }),
+          // Sold to a private person, maintained through someone else.
+          maintained('a3', { buildingName: 'Flat', assetCustomerType: 'RESIDENTIAL' }),
+          // One private asset hides its whole site.
+          maintained('a4', { buildingName: 'Shared' }),
+          maintained('a5', { buildingName: 'Shared', customerType: 'RESIDENTIAL', customerId: 'cust-1' }),
+          maintained('a6', { buildingName: 'Edna Mall' }),
+        ],
+      }).projects;
+      expect(result.map((p) => [p.id, p.name])).toEqual([['m-a6', 'Edna Mall']]);
+    });
+  });
+
+  describe('lifts and escalators only', () => {
+    it('counts lifts and escalators for units, progress, stage and brand, never stairs or other kit', () => {
+      const [entry] = build({
+        projects: [project('p1', { status: 'EXECUTION' })],
+        lifts: [
+          lift('l1', 'p1', 'ACTIVE', 'Brand: Fuji', 'ELEVATOR'),
+          lift('l2', 'p1', 'AT_SITE', 'Brand: Schindler', 'ESCALATOR'),
+          lift('l3', 'p1', 'ON_ORDER', 'Brand: Stairco', 'STAIRS'),
+          lift('l4', 'p1', 'ON_ORDER', 'Brand: Genset', 'OTHER'),
+        ],
+      }).projects;
+      expect(entry).toMatchObject({
+        units: 2,
+        brand: 'Fuji / Schindler',
+        progress: 85,
+        stage: 'installation',
+      });
+    });
+
+    it('falls back to the proforma when a project has only stairs or other kit', () => {
+      const [entry] = build({
+        projects: [project('p1', { status: 'CONTRACT' })],
+        lifts: [lift('s1', 'p1', 'AT_SITE', null, 'STAIRS')],
+        contractLines: [line('p1', { quantity: 4 })],
+      }).projects;
+      expect(entry).toMatchObject({ units: 4, progress: 0, stage: 'procurement' });
+    });
+
+    it('counts only lifts and escalators in a maintained site, and drops a site with none', () => {
+      const result = build({
+        maintainedAssets: [
+          maintained('a1', { buildingName: 'Bole Mall', category: 'ELEVATOR' }),
+          maintained('a2', { buildingName: 'Bole Mall', category: 'ESCALATOR' }),
+          maintained('a0', { buildingName: 'Bole Mall', category: 'STAIRS' }),
+          maintained('b1', { buildingName: 'Depot', category: 'OTHER' }),
+        ],
+      }).projects;
+      expect(result.map((p) => [p.id, p.units])).toEqual([['m-a1', 2]]);
     });
   });
 

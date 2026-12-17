@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 
 import { BLOCKED_SUBSCRIPTION_STATUSES } from '../../common/security.constants';
 import { DRIZZLE } from '../../database/database.constants';
@@ -7,6 +8,7 @@ import type { Database } from '../../database/database.types';
 import {
   assets,
   contracts,
+  customers,
   maintenanceContracts,
   productTypes,
   proformaLines,
@@ -14,6 +16,9 @@ import {
 } from '../../database/schema';
 import { TenantDbService } from '../../database/tenant-db.service';
 import type { PortfolioSource } from './portfolio';
+
+/** The customer an asset is sold to, beside the one its maintenance is for. */
+const assetCustomers = alias(customers, 'asset_customers');
 
 @Injectable()
 export class PublicPortfolioRepository {
@@ -40,8 +45,9 @@ export class PublicPortfolioRepository {
   }
 
   /**
-   * Only the columns the portfolio may publish (plus the keys that join
-   * them) are selected; buildPortfolio decides what is shown.
+   * Only the columns the portfolio may publish are selected, plus the keys
+   * that join them and the customer type and asset category it filters on;
+   * buildPortfolio decides what is shown.
    */
   async load(tenantId: string): Promise<PortfolioSource> {
     return this.tenantDb.withTenant(tenantId, async (tx) => {
@@ -53,7 +59,10 @@ export class PublicPortfolioRepository {
           name: assets.name,
           buildingName: assets.buildingName,
           specSummary: assets.specSummary,
+          category: assets.category,
           status: assets.status,
+          customerType: customers.customerType,
+          assetCustomerType: assetCustomers.customerType,
         })
         .from(maintenanceContracts)
         .innerJoin(
@@ -61,6 +70,20 @@ export class PublicPortfolioRepository {
           and(
             eq(assets.tenantId, maintenanceContracts.tenantId),
             eq(assets.id, maintenanceContracts.assetId),
+          ),
+        )
+        .innerJoin(
+          customers,
+          and(
+            eq(customers.tenantId, maintenanceContracts.tenantId),
+            eq(customers.id, maintenanceContracts.customerId),
+          ),
+        )
+        .leftJoin(
+          assetCustomers,
+          and(
+            eq(assetCustomers.tenantId, assets.tenantId),
+            eq(assetCustomers.id, assets.customerId),
           ),
         )
         .where(
@@ -89,8 +112,16 @@ export class PublicPortfolioRepository {
           siteCity: projects.siteCity,
           status: projects.status,
           productTypeName: productTypes.name,
+          customerType: customers.customerType,
         })
         .from(projects)
+        .innerJoin(
+          customers,
+          and(
+            eq(customers.tenantId, projects.tenantId),
+            eq(customers.id, projects.customerId),
+          ),
+        )
         .leftJoin(
           productTypes,
           and(
@@ -124,6 +155,7 @@ export class PublicPortfolioRepository {
         .select({
           id: assets.id,
           projectId: assets.projectId,
+          category: assets.category,
           status: assets.status,
           specSummary: assets.specSummary,
         })
