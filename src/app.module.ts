@@ -25,6 +25,7 @@ import { OutboxModule } from './modules/outbox/outbox.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { ProformasModule } from './modules/proformas/proformas.module';
 import { ProjectsModule } from './modules/projects/projects.module';
+import { PublicPortfolioModule } from './modules/public-portfolio/public-portfolio.module';
 import { QuotationsModule } from './modules/quotations/quotations.module';
 import { RatesModule } from './modules/rates/rates.module';
 import { RemindersModule } from './modules/reminders/reminders.module';
@@ -66,6 +67,7 @@ import { SiteSurveysModule } from './modules/site-surveys/site-surveys.module';
     SettingsModule,
     SiteSurveysModule,
     DashboardModule,
+    PublicPortfolioModule,
   ],
   controllers: [AppController],
   providers: [

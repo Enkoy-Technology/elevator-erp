@@ -10,7 +10,10 @@ import { JwtService } from '@nestjs/jwt';
 import { compare, hash } from 'bcrypt';
 
 import type { Env } from '../../config';
-import { BCRYPT_ROUNDS } from '../../common/security.constants';
+import {
+  BCRYPT_ROUNDS,
+  BLOCKED_SUBSCRIPTION_STATUSES,
+} from '../../common/security.constants';
 import type {
   AuthenticatedUser,
   JwtPayload,
@@ -39,8 +42,6 @@ export interface AuthProfile {
   /** True until a temporary password given by an admin has been replaced. */
   mustChangePassword: boolean;
 }
-
-const BLOCKED_SUBSCRIPTION_STATUSES = new Set(['SUSPENDED', 'CANCELLED']);
 
 @Injectable()
 export class AuthService {
