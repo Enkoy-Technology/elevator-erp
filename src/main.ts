@@ -79,6 +79,7 @@ const bootstrap = async (): Promise<void> => {
       .addTag('notifications', 'In-app notification inbox')
       .addTag('maintenance', 'Service contracts, visits, and breakdowns')
       .addTag('settings', 'Tenant branding and language')
+      .addTag('public', 'Read-only, no login: the website portfolio')
       .addTag(
         'elevator-specs',
         'Technical specification and pricing calculator',

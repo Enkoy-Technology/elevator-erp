@@ -28,6 +28,13 @@ export const envSchema = z.object({
    */
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
   /**
+   * The one tenant whose completed, ongoing and maintained projects
+   * GET /v1/public/portfolio publishes, without a login, for its own
+   * website. Unset, blank, or not a live tenant's slug: the route is a
+   * 404, so every tenant stays private unless this names it.
+   */
+  PUBLIC_PORTFOLIO_TENANT_SLUG: z.string().trim().optional(),
+  /**
    * Which SmsProvider adapter OutboxModule wires up — 'noop' (default, safe:
    * logs and sends nothing), or a real gateway once its credentials below are
    * set. Stays an enum (not a free string) so a typo fails fast at boot
