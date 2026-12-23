@@ -290,6 +290,8 @@ export const productName = (
 
 export interface CalcInputPayload {
   productType: ProductType;
+  /** Whose lift: FUJI, or Sword at a higher base price. The API takes FUJI when absent. */
+  partner?: 'FUJI' | 'SWORD';
   capacityKg: number;
   stops: number;
   travelHeightM: number;
@@ -1133,6 +1135,8 @@ export interface SiteSurvey {
   /** A code from Settings → Products & prices; null if not picked. */
   productType: string | null;
   capacityKg: number | null;
+  /** Whose lift, as the salesperson picked it; null starts the quotation at FUJI. */
+  partner: 'FUJI' | 'SWORD' | null;
   /** Set once a manager has converted the sheet; null until then. */
   customerId: string | null;
   projectId: string | null;
@@ -1161,6 +1165,7 @@ export interface SiteSurveyUpdate {
   units?: string | null;
   productType?: string | null;
   capacityKg?: number | null;
+  partner?: 'FUJI' | 'SWORD' | null;
 }
 
 /**

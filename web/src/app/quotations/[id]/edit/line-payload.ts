@@ -33,6 +33,7 @@ export interface LineDraft {
   carHeightMmOverride: string;
   travelHeightM: string;
   speedMs: string;
+  partner: 'FUJI' | 'SWORD';
   machineRoomType: 'MR' | 'MRL';
   doorType: 'CENTER_OPEN' | 'TELESCOPIC' | 'SWING';
   doorWidthMm: string;
@@ -74,6 +75,7 @@ export const NEW_LINE: LineDraft = {
   carHeightMmOverride: '',
   travelHeightM: '45',
   speedMs: '1.6',
+  partner: 'FUJI',
   machineRoomType: 'MRL',
   doorType: 'CENTER_OPEN',
   doorWidthMm: '900',
@@ -180,6 +182,7 @@ export const toPayload = (
     carWidthMmOverride: overTheTable(draft.carWidthMmOverride),
     carDepthMmOverride: overTheTable(draft.carDepthMmOverride),
     carHeightMmOverride: overTheTable(draft.carHeightMmOverride),
+    partner: draft.partner,
     ...(hasMachineRoom(draft.productType)
       ? { machineRoomType: draft.machineRoomType }
       : {}),

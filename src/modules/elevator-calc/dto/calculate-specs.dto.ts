@@ -1,22 +1,26 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
-  IsOptional,
-  MaxLength,
-  IsString,
   IsEnum,
+  IsIn,
   IsInt,
   IsNumber,
+  IsOptional,
+  IsString,
   Max,
+  MaxLength,
   Min,
+  ValidateIf,
 } from 'class-validator';
 
 import {
   BUILDING_USAGES,
   DOOR_TYPES,
   MACHINE_ROOM_TYPES,
+  PARTNERS,
   type BuildingUsage,
   type DoorType,
   type MachineRoomType,
+  type Partner,
   type ProductType,
 } from '../types';
 
@@ -99,6 +103,12 @@ export class CalculateSpecsDto {
   @Min(0.05)
   @Max(10)
   speedMs?: number;
+
+  @ApiPropertyOptional({ enum: PARTNERS, example: 'FUJI', default: 'FUJI' })
+  // Absent is FUJI; null is refused, or a Sword line could quietly turn FUJI.
+  @ValidateIf((_, value) => value !== undefined)
+  @IsIn(PARTNERS)
+  partner?: Partner;
 
   @ApiPropertyOptional({
     enum: MACHINE_ROOM_TYPES,

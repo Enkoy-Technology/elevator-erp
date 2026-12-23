@@ -248,6 +248,9 @@ export default function SiteSurveyPage() {
             <Row label="OH (mm)">{dash(survey.overheadMm)}</Row>
             <Row label="Machine room">{dash(survey.machineRoom)}</Row>
             <Row label="Units">{dash(survey.units)}</Row>
+            <Row label="Partner">
+              {survey.partner === 'SWORD' ? 'Sword' : dash(survey.partner)}
+            </Row>
             <Row label="Product">
               {survey.productType
                 ? (products.find((p) => p.code === survey.productType)?.name ??

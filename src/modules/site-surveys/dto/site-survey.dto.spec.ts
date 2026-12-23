@@ -27,6 +27,15 @@ describe('CreateSiteSurveyDto', () => {
     expect(dto.floors).toBe('2B+G+11M');
   });
 
+  it('takes FUJI or SWORD as the partner, and nothing else (2026-12-23)', async () => {
+    for (const partner of ['FUJI', 'SWORD', null]) {
+      expect(await check({ projectName: 'Bole Plaza', partner })).toHaveLength(0);
+    }
+    expect(
+      await check({ projectName: 'Bole Plaza', partner: 'fuji' }),
+    ).not.toHaveLength(0);
+  });
+
   it('rejects a phone number the SMS layer could not dial', async () => {
     expect(
       await check({ projectName: 'Bole Plaza', contactPhone: '12345' }),

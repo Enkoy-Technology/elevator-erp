@@ -49,6 +49,11 @@ describe('toPayload', () => {
     expect(blank.capacityPersonsOverride).toBeNull();
   });
 
+  it('sends the partner, FUJI for a new line', () => {
+    expect(sent(NEW_LINE).partner).toBe('FUJI');
+    expect(sent({ ...NEW_LINE, partner: 'SWORD' }).partner).toBe('SWORD');
+  });
+
   it('sends an empty description, which has the system write it again', () => {
     expect(sent({ ...NEW_LINE, specSummary: '  ' }).specSummary).toBe('');
   });

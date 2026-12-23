@@ -98,6 +98,21 @@ describe('buildContractHtml Article 2 by product', () => {
     );
   });
 
+  it('prints whose lift it is beside the product (client, 2026-12-23)', () => {
+    const html = buildContractHtml(
+      {
+        ...draft,
+        equipment: [
+          { ...line('PASSENGER'), partner: 'SWORD' },
+          { ...line('CAR_LIFT'), partner: null },
+        ],
+      },
+      branding,
+    );
+    expect(html).toContain('<td>Passenger elevator (Sword)</td>');
+    expect(html).toContain('<td>Car lift</td>');
+  });
+
   it('prints no traction machine or control system for an escalator', () => {
     const html = buildContractHtml(
       { ...draft, equipment: [line('ESCALATOR')] },

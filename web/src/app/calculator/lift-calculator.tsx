@@ -186,6 +186,25 @@ export const LiftInputs = ({
   return (
     <>
       <label className="block">
+        <span className={label}>Partner</span>
+        <select
+          className={field}
+          value={form.partner ?? 'FUJI'}
+          onChange={(e) =>
+            setForm((prev) => ({
+              ...prev,
+              partner: e.target.value as 'FUJI' | 'SWORD',
+              // It picks the table a standard lift is read from.
+              ...(standard ? NO_TYPED_SPECS : {}),
+            }))
+          }
+        >
+          <option value="FUJI">FUJI</option>
+          <option value="SWORD">Sword</option>
+        </select>
+      </label>
+
+      <label className="block">
         <span className={label}>Product</span>
         <select
           className={field}
@@ -223,7 +242,8 @@ export const LiftInputs = ({
           <p className="col-span-2 text-xs text-slate-500">
             Persons, rated load, speed, car and door follow from the shaft, the
             floors and the machine room — the FUJI catalogue, or the
-            company&apos;s standard table where no catalogue lift fits. Edit on
+            company&apos;s standard table where no catalogue lift fits (always
+            for Sword). Edit on
             the specifications changes the persons, load, speed and car
             printed. Travel height can be typed, or left blank for 3.5 m a
             floor; it does not change the list price.

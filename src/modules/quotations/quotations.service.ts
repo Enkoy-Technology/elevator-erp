@@ -25,6 +25,7 @@ import type {
   PricingBreakdown,
   TechnicalSpecs,
 } from '../elevator-calc/types';
+import { usesPassengerTable } from '../elevator-calc/passenger-table';
 import { hasMachineRoom } from '../elevator-calc/vehicle-specs';
 import { ProjectsService } from '../projects/projects.service';
 import { ratePayloadSchemaFor } from '../rates/rate-payloads';
@@ -289,14 +290,19 @@ export class QuotationsService {
       merged.carDepthMmOverride = dto.carDepthMmOverride;
       merged.carHeightMmOverride = dto.carHeightMmOverride;
     }
-    // The machine room picks the FUJI table (2026-12-16), so a change of it
-    // can name another lift, and what was typed for the old one goes too.
-    const storedMachineRoom =
-      (line.calcInput as { machineRoomType?: string } | null)?.machineRoomType ??
-      'MRL';
+    // The machine room and the partner pick the table (FUJI's, 2026-12-16;
+    // the company's for Sword, 2026-12-23), so a change of either can name
+    // another lift, and what was typed for the old one goes too.
+    const stored = line.calcInput as {
+      machineRoomType?: string;
+      partner?: string;
+    } | null;
     if (
-      dto.machineRoomType !== undefined &&
-      dto.machineRoomType !== storedMachineRoom
+      (dto.machineRoomType !== undefined &&
+        dto.machineRoomType !== (stored?.machineRoomType ?? 'MRL')) ||
+      (usesPassengerTable(merged.productType) &&
+        dto.partner !== undefined &&
+        dto.partner !== (stored?.partner ?? 'FUJI'))
     ) {
       merged.capacityKgOverride = dto.capacityKgOverride;
       merged.capacityPersonsOverride = dto.capacityPersonsOverride;
@@ -603,6 +609,7 @@ export class QuotationsService {
       shaftDepthMm: dto.shaftDepthMm,
       travelHeightM: dto.travelHeightM,
       speedMs: dto.speedMs,
+      partner: dto.partner,
       machineRoomType: dto.machineRoomType,
       doorType: dto.doorType,
       doorWidthMm: dto.doorWidthMm,

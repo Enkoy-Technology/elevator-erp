@@ -5,6 +5,21 @@ import { UpdateQuotationLineDto } from './quotation-line.dto';
 
 // The typed load and persons are cleared with null, not by leaving them out:
 // a line update merges onto what is stored, so an absent key keeps them.
+describe('UpdateQuotationLineDto partner', () => {
+  const errors = (partner: unknown) =>
+    validate(plainToInstance(UpdateQuotationLineDto, { partner }));
+
+  it('takes FUJI or SWORD, keeps the stored one when absent, and refuses null', async () => {
+    expect(await errors('SWORD')).toHaveLength(0);
+    expect(await errors('FUJI')).toHaveLength(0);
+    expect(
+      await validate(plainToInstance(UpdateQuotationLineDto, {})),
+    ).toHaveLength(0);
+    expect(await errors(null)).not.toHaveLength(0);
+    expect(await errors('fuji')).not.toHaveLength(0);
+  });
+});
+
 describe('UpdateQuotationLineDto typed load and persons', () => {
   const errorsOn = async (body: Record<string, unknown>) =>
     (await validate(plainToInstance(UpdateQuotationLineDto, body))).map(

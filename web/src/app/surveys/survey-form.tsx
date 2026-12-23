@@ -58,6 +58,9 @@ export const SurveyForm = ({ survey }: { survey: SiteSurvey | null }) => {
   );
   const [machineRoom, setMachineRoom] = useState(survey?.machineRoom ?? '');
   const [units, setUnits] = useState(survey?.units ?? '');
+  const [partner, setPartner] = useState<'' | 'FUJI' | 'SWORD'>(
+    survey?.partner ?? '',
+  );
   const [productType, setProductType] = useState(survey?.productType ?? '');
   const [capacityKg, setCapacityKg] = useState(
     digits(survey?.capacityKg ?? null),
@@ -88,6 +91,7 @@ export const SurveyForm = ({ survey }: { survey: SiteSurvey | null }) => {
       overheadMm: count(overheadMm),
       machineRoom: text(machineRoom),
       units: units.trim() === '' ? null : units.trim(),
+      partner: partner === '' ? null : partner,
       productType: productType || null,
       capacityKg: count(capacityKg),
     };
@@ -181,6 +185,19 @@ export const SurveyForm = ({ survey }: { survey: SiteSurvey | null }) => {
       </FormSection>
 
       <FormSection title="Lift">
+        <Field label="Partner" htmlFor="partner">
+          <select
+            id="partner"
+            className={fieldClass}
+            value={partner}
+            onChange={(e) => setPartner(e.target.value as '' | 'FUJI' | 'SWORD')}
+          >
+            <option value="">—</option>
+            <option value="FUJI">FUJI</option>
+            <option value="SWORD">Sword</option>
+          </select>
+        </Field>
+
         <Field label="Product" htmlFor="productType">
           <select
             id="productType"

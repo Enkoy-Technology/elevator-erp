@@ -794,6 +794,22 @@ describe('QuotationsService', () => {
         expect(calc.calculateSpecs.mock.calls.at(-1)![1]).toMatchObject(TYPED);
       });
 
+      it('passes the partner on, and drops typed figures when it changes', async () => {
+        stored({ ...TYPED, partner: 'FUJI' });
+        await service.updateLine(user, draft.id, 'line-1', { partner: 'SWORD' });
+        const [, request] = calc.calculateSpecs.mock.calls.at(-1)!;
+        expect(request.partner).toBe('SWORD');
+        for (const key of Object.keys(TYPED) as (keyof typeof TYPED)[]) {
+          expect(request[key]).toBeUndefined();
+        }
+        stored({ ...TYPED, partner: 'SWORD' });
+        await service.updateLine(user, draft.id, 'line-1', { stops: 13 });
+        expect(calc.calculateSpecs.mock.calls.at(-1)![1]).toMatchObject({
+          ...TYPED,
+          partner: 'SWORD',
+        });
+      });
+
       it('does not hand a typed speed to the next product as its real one', async () => {
         stored({ ...TYPED, speedMs: 1.6 });
         await service.updateLine(user, draft.id, 'line-1', {

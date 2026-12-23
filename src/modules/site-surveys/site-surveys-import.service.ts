@@ -15,7 +15,10 @@ import type {
 import { SiteSurveysRepository } from './site-surveys.repository';
 
 /** The paper form's columns. Product and capacity are typed in the app; the sheet has neither. */
-type Field = Exclude<keyof CreateSiteSurveyDto, 'productType' | 'capacityKg'>;
+type Field = Exclude<
+  keyof CreateSiteSurveyDto,
+  'productType' | 'capacityKg' | 'partner'
+>;
 
 /**
  * Who collected the sheet, from the line the client writes by hand directly

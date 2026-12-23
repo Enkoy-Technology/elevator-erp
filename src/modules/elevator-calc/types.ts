@@ -1,6 +1,14 @@
 export const MACHINE_ROOM_TYPES = ['MR', 'MRL'] as const;
 export type MachineRoomType = (typeof MACHINE_ROOM_TYPES)[number];
 
+/**
+ * Whose lift is quoted (client, 2026-12-23). Sword's passenger-class base
+ * price is the product's own plus `SWORD_BASE_PREMIUM_ETB`, and its specification comes
+ * from the company table, as Sword has no catalogue here yet.
+ */
+export const PARTNERS = ['FUJI', 'SWORD'] as const;
+export type Partner = (typeof PARTNERS)[number];
+
 export const DOOR_TYPES = ['CENTER_OPEN', 'TELESCOPIC', 'SWING'] as const;
 export type DoorType = (typeof DOOR_TYPES)[number];
 
@@ -22,6 +30,8 @@ export type ProductType = string;
 
 export interface CalcInput {
   productType: ProductType;
+  /** FUJI when not sent; absent on lines stored before 2026-12-23. */
+  partner?: Partner;
   capacityKg: number;
   stops: number;
   travelHeightM: number;
@@ -90,6 +100,7 @@ export type CalcRequest = Pick<
       | 'stops'
       | 'travelHeightM'
       | 'speedMs'
+      | 'partner'
       | 'machineRoomType'
       | 'doorType'
       | 'doorWidthMm'
@@ -115,6 +126,8 @@ export type CalcRequest = Pick<
  */
 export interface TechnicalSpecs {
   productType: ProductType;
+  /** Absent on snapshots taken before 2026-12-23. */
+  partner?: Partner;
   capacityPersons: number | null;
   carWidthMm: number | null;
   carDepthMm: number | null;

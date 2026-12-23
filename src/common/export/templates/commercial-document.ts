@@ -252,6 +252,23 @@ const productLabel = (value: unknown): string | null => {
   return raw === null ? null : (PRODUCT_LABELS[raw] ?? raw);
 };
 
+const PARTNER_LABELS: Record<string, string> = { FUJI: 'FUJI', SWORD: 'Sword' };
+
+/**
+ * "Passenger elevator (Sword)": whose lift it is, printed beside the product
+ * (client, 2026-12-23). A line stored before the partner existed carries
+ * none and prints as it always did.
+ */
+export const withPartner = (label: string, partner: unknown): string => {
+  const raw = text(partner);
+  return raw === null ? label : `${label} (${PARTNER_LABELS[raw] ?? raw})`;
+};
+
+const lineProductLabel = (line: DocumentLineData): string | null => {
+  const label = productLabel(line.productType ?? line.technicalSpec?.productType);
+  return label === null ? null : withPartner(label, line.calcInput?.partner);
+};
+
 /**
  * "W1600 x D1400 mm", the way the client writes a dimension: each number
  * carries the axis letter that says which one it is. Null the moment any
@@ -283,7 +300,7 @@ export const monthsLabel = (months: number): string => {
 export const lineCells = (
   line: DocumentLineData,
 ): readonly [string, string, string, string, string] => [
-  productLabel(line.productType ?? line.technicalSpec?.productType) ?? '—',
+  lineProductLabel(line) ?? '—',
   line.specSummary ?? '—',
   formatQuantity(line.quantity),
   formatAmount(line.unitPriceEtb),
@@ -428,7 +445,7 @@ export const specRows = (
   const drive = printsTractionDrive(product);
 
   const rows: ReadonlyArray<readonly [string, string | null]> = [
-    ['Elevator Type', productLabel(product)],
+    ['Elevator Type', lineProductLabel(line)],
     [
       'Ordering quantity',
       line.quantity == null
@@ -545,8 +562,7 @@ export const specHeading = (
 ): string =>
   many
     ? `Specification — ${line.sequence ?? index + 1}. ${
-        productLabel(line.productType ?? line.technicalSpec?.productType) ??
-        'Item'
+        lineProductLabel(line) ?? 'Item'
       }`
     : 'Specification';
 

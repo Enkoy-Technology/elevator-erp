@@ -175,6 +175,7 @@ export default function NewQuotationPage() {
           }
         : {}),
       ...(machineRoomType ? { machineRoomType } : {}),
+      ...(survey.partner ? { partner: survey.partner } : {}),
     }));
   }, [survey, products]);
 

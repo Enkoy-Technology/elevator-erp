@@ -95,6 +95,20 @@ describe('buildTechnicalProposalHtml', () => {
     expect(html).toContain('Bole Twin Towers');
   });
 
+  it('prints whose lift it is beside the product (client, 2026-12-23)', () => {
+    const html = buildTechnicalProposalHtml(
+      {
+        ...passenger,
+        calcInput: { ...passenger.calcInput, partner: 'SWORD' },
+      },
+      branding,
+    );
+    expect(html).toContain('Passenger elevator (Sword)');
+    expect(buildTechnicalProposalHtml(passenger, branding)).not.toContain(
+      '(Sword)',
+    );
+  });
+
   it('prints the four specs the quotation PDF omits', () => {
     const html = buildTechnicalProposalHtml(passenger, branding);
     expect(html).toContain('Car height');

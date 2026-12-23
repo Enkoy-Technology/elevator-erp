@@ -67,6 +67,7 @@ const toDraft = (line: QuotationLine): LineDraft => {
   const calc = line.calcInput;
   return {
     productType: line.productType,
+    partner: calc?.partner ?? NEW_LINE.partner,
     shaftWidthMm: str(calc?.shaftWidthMm, NEW_LINE.shaftWidthMm),
     shaftDepthMm: str(calc?.shaftDepthMm, NEW_LINE.shaftDepthMm),
     capacityKg: str(calc?.capacityKg, NEW_LINE.capacityKg),
@@ -354,6 +355,39 @@ export const LinesEditor = ({
               {open ? (
                 <div className="border-t border-slate-200 p-4">
                   <div className="grid gap-4 sm:grid-cols-2">
+                    <Field label="Partner" htmlFor={`partner-${line.id}`} wide>
+                      <select
+                        id={`partner-${line.id}`}
+                        className={fieldClass}
+                        disabled={!editable}
+                        value={draft.partner}
+                        onChange={(e) => {
+                          const partner = e.target.value as 'FUJI' | 'SWORD';
+                          setDrafts((prev) => ({
+                            ...prev,
+                            [line.id]: {
+                              ...draftFor(line),
+                              partner,
+                              // It picks the table a standard lift is read
+                              // from, so its typed figures were for another.
+                              ...(isStandardLift(draftFor(line))
+                                ? {
+                                    capacityKgOverride: '',
+                                    capacityPersonsOverride: '',
+                                    speedMsOverride: '',
+                                    carWidthMmOverride: '',
+                                    carDepthMmOverride: '',
+                                    carHeightMmOverride: '',
+                                  }
+                                : {}),
+                            },
+                          }));
+                        }}
+                      >
+                        <option value="FUJI">FUJI</option>
+                        <option value="SWORD">Sword</option>
+                      </select>
+                    </Field>
                     <Field label="Product" htmlFor={`product-${line.id}`} wide>
                       <select
                         id={`product-${line.id}`}

@@ -119,10 +119,28 @@ export class ElevatorCalcService {
       }
     }
 
+    // Sword's passenger-class lifts list at FUJI's base plus the premium; its
+    // car lifts and escalator at FUJI's own price (client, 2026-12-23).
+    const sword =
+      input.partner === 'SWORD' && usesPassengerTable(product.code);
+    const rates = sword
+      ? {
+          ...product,
+          basePriceEtb: D(product.basePriceEtb)
+            .plus(SWORD_BASE_PREMIUM_ETB)
+            .toFixed(2),
+        }
+      : product;
+    if (sword) {
+      notes.push(
+        `Sword: ${SWORD_BASE_PREMIUM_ETB.toLocaleString('en-US')} ETB on the base price.`,
+      );
+    }
+
     let priced: ReturnType<typeof computeProductPrice>;
     try {
       priced = computeProductPrice(
-        product,
+        rates,
         input.stops,
         pricedKg,
         input.travelHeightM,
@@ -168,12 +186,14 @@ export class ElevatorCalcService {
     };
 
     return {
-      technical,
+      // Documents fed only by the technical block (the warranty certificate)
+      // print the partner from here.
+      technical: { ...technical, partner: input.partner },
       formula: {
         text: renderFormula(applied, productValues),
         working: `${renderFormula(applied, {
           ...productValues,
-          base: product.basePriceEtb,
+          base: rates.basePriceEtb,
           N: input.stops,
           C: pricedKg,
           rise: input.travelHeightM,
@@ -221,8 +241,9 @@ type Resolved = {
  * shaft's area picks the lift, the shaft's width gives the door, and the
  * overhead is the standard one. Either way the floors give stops, travel
  * (3.5 m a floor) and the speed band, capped at what that lift allows, and a
- * figure typed over the table's prints in its place. Classic mode requires
- * every figure and computes the EN 81 geometry.
+ * figure typed over the table's prints in its place. A Sword lift reads the
+ * company's table alone. Classic mode requires every figure and computes the
+ * EN 81 geometry.
  */
 const resolve = (
   request: CalcRequest,
@@ -230,6 +251,7 @@ const resolve = (
   pricesOnRise: boolean,
 ): Resolved => {
   const notes: string[] = [];
+  const partner = request.partner ?? 'FUJI';
   const machineRoomType = request.machineRoomType ?? 'MRL';
   const buildingUsage = request.buildingUsage ?? 'COMMERCIAL';
 
@@ -244,14 +266,17 @@ const resolve = (
     const shaftDepthMm = request.shaftDepthMm!;
     const floors = request.floors!;
     // The FUJI catalogue first, the company table as the fallback, and for
-    // a shaft above the catalogue's range (client, 2026-12-16).
-    const range = fujiRange(request.productType, machineRoomType);
+    // a shaft above the catalogue's range (client, 2026-12-16). A Sword lift
+    // reads the company table alone (2026-12-23).
+    const range =
+      partner === 'FUJI' ? fujiRange(request.productType, machineRoomType) : null;
     const aboveRange =
       range !== null &&
       shaftWidthMm > range.widthMm &&
       shaftDepthMm > range.depthMm;
-    const fuji = aboveRange
-      ? null
+    const fuji =
+      aboveRange || range === null
+        ? null
       : selectFujiLift(
           request.productType,
           machineRoomType,
@@ -370,6 +395,7 @@ const resolve = (
     const asTable = capacityKg === lift.loadKg && persons === lift.persons;
     const input: CalcInput = {
       productType: request.productType,
+      partner,
       capacityKg,
       stops: floors,
       // The client's rule: 3,500 mm per floor, times the floor count.
@@ -458,6 +484,7 @@ const resolve = (
   }
   const input: CalcInput = {
     productType: request.productType,
+    partner,
     // An escalator has no rated load; 0 keeps the price formula's C defined.
     capacityKg: vehicle && !vehicle.ratedLoad ? 0 : request.capacityKg!,
     stops: request.stops!,
@@ -630,6 +657,13 @@ const withTypedTravel = (
           ],
   };
 };
+
+/**
+ * On a Sword passenger-class lift's base price (client, 2026-12-23: "8m for
+ * Sword, +1m until cargo").
+ * ponytail: a constant; a Settings field if the client starts changing it.
+ */
+const SWORD_BASE_PREMIUM_ETB = 1_000_000;
 
 /** Floor pitch when only the floor count is known — the client's 3,500 mm per floor. */
 const FLOOR_HEIGHT_M = 3.5;

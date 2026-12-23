@@ -26,6 +26,7 @@ import {
  */
 export const WORKED_EXAMPLE: CalcInputPayload = {
   productType: 'PASSENGER',
+  partner: 'FUJI',
   shaftWidthMm: 1835,
   shaftDepthMm: 1750,
   floors: 12,

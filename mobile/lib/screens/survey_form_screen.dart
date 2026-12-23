@@ -41,6 +41,7 @@ class _SurveyFormScreenState extends State<SurveyFormScreen> {
   );
   late String _machineRoom = _s?.machineRoom ?? '';
   late String? _productType = _s?.productType;
+  late String? _partner = _s?.partner;
   List<Product>? _products;
   bool _dirty = false;
   bool _saving = false;
@@ -119,6 +120,9 @@ class _SurveyFormScreenState extends State<SurveyFormScreen> {
       'overheadMm': _mm(_overhead),
       'machineRoom': _machineRoom.isEmpty ? null : _machineRoom,
       'units': _text(_units),
+      // Only when picked or changed, so this build still saves against an
+      // API that does not know the field.
+      if (_partner != _s?.partner) 'partner': _partner,
       'productType': _productType,
       'capacityKg': _hasLoad ? int.tryParse(_capacity.text) : null,
     };
@@ -351,12 +355,34 @@ class _SurveyFormScreenState extends State<SurveyFormScreen> {
   /// What is being sold, in two taps: the product, then a usual load (or
   /// any other, typed).
   List<Widget> _liftFields(ColorScheme scheme) {
+    // Whose lift: it sets the quotation's price list (client, 2026-12-23).
+    final partner = [
+      Text('Partner', style: TextStyle(color: scheme.onSurfaceVariant)),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        children: [
+          for (final entry in partners.entries)
+            ChoiceChip(
+              label: Text(entry.value),
+              selected: _partner == entry.key,
+              // Tapping the chosen one again clears it.
+              onSelected: (on) => setState(() {
+                _partner = on ? entry.key : null;
+                _dirty = true;
+              }),
+            ),
+        ],
+      ),
+      const SizedBox(height: 20),
+    ];
     final products = _products;
     if (products == null) {
-      return const [LinearProgressIndicator()];
+      return [...partner, const LinearProgressIndicator()];
     }
     final picked = _productType;
     return [
+      ...partner,
       Text('Product', style: TextStyle(color: scheme.onSurfaceVariant)),
       const SizedBox(height: 8),
       if (products.isEmpty && picked == null)

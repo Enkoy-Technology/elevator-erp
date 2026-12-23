@@ -626,6 +626,83 @@ describe('ElevatorCalcService', () => {
     });
   });
 
+  describe('partner: FUJI or Sword (client, 2026-12-23)', () => {
+    const priced = (extra: Partial<CalcRequest>) =>
+      calc({ ...WORKED_EXAMPLE, marginPercent: 0, taxPercent: 0, ...extra });
+
+    it('lists a Sword passenger-class lift at the base price plus 1,000,000, and says so', async () => {
+      for (const productType of ['PASSENGER', 'HOSPITAL', 'PANORAMIC', 'HOME', 'CARGO']) {
+        const fuji = await priced({ productType });
+        const sword = await priced({ productType, partner: 'SWORD' });
+        expect(
+          Number(sword.pricing.totalPrice) - Number(fuji.pricing.totalPrice),
+        ).toBe(1_000_000);
+        expect(
+          Number(sword.pricing.basePrice) - Number(fuji.pricing.basePrice),
+        ).toBe(1_000_000);
+        expect(sword.notes.join(' ')).toContain('Sword: 1,000,000 ETB on the base price');
+      }
+      expect((await priced({ partner: 'SWORD' })).pricing.basePrice).toBe(
+        '8000000.00',
+      );
+    });
+
+    it('puts the premium on a VAT-inclusive sheet figure, so the gross rises by exactly 1,000,000', async () => {
+      (productTypes.pricingSettings as jest.Mock).mockResolvedValueOnce({
+        formula: DEFAULT_PRICING_FORMULA,
+        priceListVatPercent: '15.00',
+      });
+      const sword = await calc({
+        ...WORKED_EXAMPLE,
+        stops: 10,
+        capacityKg: 630,
+        marginPercent: 0,
+        taxPercent: 15,
+        partner: 'SWORD',
+      });
+      expect(sword.pricing.totalPrice).toBe('8000000.00');
+      expect(sword.pricing.totalBeforeMargin).toBe('6956521.74');
+    });
+
+    it('prices Sword car lifts and the escalator as FUJI', async () => {
+      for (const productType of ['CAR_LIFT', 'CAR_PLATFORM_LIFT', 'CAR_STACKING_LIFT', 'ESCALATOR']) {
+        const request = {
+          productType,
+          ...forProduct(productType),
+          // Each is sold from its own minimum load.
+          capacityKg:
+            DEFAULT_PRODUCT_TYPES.find((p) => p.code === productType)
+              ?.minCapacityKg ?? 1000,
+        };
+        const fuji = await priced(request);
+        const sword = await priced({ ...request, partner: 'SWORD' });
+        expect(sword.pricing.totalPrice).toBe(fuji.pricing.totalPrice);
+        expect(sword.input.partner).toBe('SWORD');
+      }
+    });
+
+    it('keeps FUJI when no partner is sent', async () => {
+      expect((await priced({})).input.partner).toBe('FUJI');
+    });
+
+    it('reads a Sword standard lift off the company table, never the FUJI catalogue', async () => {
+      const shaft = {
+        shaftWidthMm: 1800,
+        shaftDepthMm: 1800,
+        floors: 8,
+        machineRoomType: 'MRL' as const,
+      };
+      const fuji = await priced(shaft);
+      const sword = await priced({ ...shaft, partner: 'SWORD' });
+      expect(fuji.input.capacityKg).toBe(630);
+      expect(sword.input.capacityKg).toBe(
+        selectPassengerLift(1800, 1800).lift.loadKg,
+      );
+      expect(sword.notes.join(' ')).not.toContain('FUJI');
+      expect(sword.technical.pitDepthMm).toBeNull();
+    });
+  });
+
   describe('boundary cases', () => {
     it('handles minimum capacity on an MRL lift, whose overhead is no different', async () => {
       const result = await calc({

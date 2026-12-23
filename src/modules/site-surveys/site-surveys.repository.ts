@@ -451,6 +451,7 @@ const toInsert = (
   units: dto.units,
   productType: dto.productType,
   capacityKg: dto.capacityKg,
+  partner: dto.partner,
 });
 
 const scopedWhere = (id: string, surveyedByUserId?: string) =>

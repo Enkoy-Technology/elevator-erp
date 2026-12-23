@@ -9,6 +9,7 @@ import {
   type DocumentAppendixContent,
   type DocumentLineData,
   type PaymentTermData,
+  withPartner,
 } from './commercial-document';
 import { renderLayout } from './layout';
 import { formatEtb, netOfTaxEtb } from './money-format';
@@ -130,8 +131,14 @@ export const techRowCells = (
 ): ReadonlyArray<{ label: string; value: string }> =>
   TECH_ROWS.filter((r) => tech[r.key] != null).map((r) => ({
     label: specLabel(tech.productType, r.key, r.label),
-    value: `${r.format ? r.format(tech[r.key]) : String(tech[r.key])}${r.unit ? ` ${r.unit}` : ''}`,
+    value: `${withProductPartner(r.key, r.format ? r.format(tech[r.key]) : String(tech[r.key]), tech.partner)}${r.unit ? ` ${r.unit}` : ''}`,
   }));
+
+const withProductPartner = (
+  key: string,
+  value: string,
+  partner: unknown,
+): string => (key === 'productType' ? withPartner(value, partner) : value);
 
 /**
  * The single line a document with no line items implies: its own header,

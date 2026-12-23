@@ -17,6 +17,7 @@ class Survey {
     this.units,
     this.productType,
     this.capacityKg,
+    this.partner,
     this.projectId,
     this.surveyedByName,
   });
@@ -36,6 +37,7 @@ class Survey {
     units: json['units'] as String?,
     productType: json['productType'] as String?,
     capacityKg: json['capacityKg'] as int?,
+    partner: json['partner'] as String?,
     projectId: json['projectId'] as String?,
     surveyedByName: json['surveyedByName'] as String?,
   );
@@ -67,10 +69,16 @@ class Survey {
   /// Rated load in kg, if the customer said.
   final int? capacityKg;
 
+  /// Whose lift: 'FUJI' or 'SWORD'; null when not picked.
+  final String? partner;
+
   /// Set once a manager has turned the survey into a project.
   final String? projectId;
   final String? surveyedByName;
 }
+
+/// The partners a lift can be quoted from, code to the name shown.
+const partners = {'FUJI': 'FUJI', 'SWORD': 'Sword'};
 
 /// One product from the company's price list (`GET /v1/product-types`).
 class Product {

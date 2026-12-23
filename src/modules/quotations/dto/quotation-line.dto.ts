@@ -2,6 +2,7 @@ import { ApiPropertyOptional, OmitType, PartialType } from '@nestjs/swagger';
 import {
   ArrayNotEmpty,
   IsArray,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -9,9 +10,11 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
 } from 'class-validator';
 
 import { CalculateSpecsDto } from '../../elevator-calc/dto/calculate-specs.dto';
+import { PARTNERS, type Partner } from '../../elevator-calc/types';
 
 /**
  * One lift on page 1's line table. Reuses the calculator's validated input
@@ -132,8 +135,15 @@ export class CreateQuotationLineDto extends OmitType(CalculateSpecsDto, [
  * one-field edit never has to restate the whole spec.
  */
 export class UpdateQuotationLineDto extends PartialType(
-  CreateQuotationLineDto,
-) {}
+  OmitType(CreateQuotationLineDto, ['partner'] as const),
+) {
+  // Re-declared: PartialType lets null through every field, and a null
+  // partner would re-price a Sword line as FUJI. Absent keeps the stored one.
+  @ApiPropertyOptional({ enum: PARTNERS, example: 'SWORD' })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsIn(PARTNERS)
+  partner?: Partner;
+}
 
 export class ReorderQuotationLinesDto {
   @ApiPropertyOptional({

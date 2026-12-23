@@ -2,10 +2,12 @@ import type { TenantBranding } from '../document-pdf.service';
 import {
   documentReferenceCode,
   monthsLabel,
+  withPartner,
   type DocumentLineData,
 } from './commercial-document';
 import {
   buildQuotationHtml,
+  techRowCells,
   type QuotationTemplateData,
 } from './quotation.template';
 
@@ -397,6 +399,35 @@ describe('the client-shaped commercial document', () => {
     expect(html).toContain('No of Units');
     expect(html).toContain('>6,813,043.48</td>'); // the unit price IS the ex-VAT total
     expect(html).toContain('Passenger elevator');
+  });
+});
+
+describe('the partner beside the product (client, 2026-12-23)', () => {
+  it('prints whose lift it is where the line carries one, and nothing on an older line', () => {
+    const sword = buildQuotationHtml(
+      {
+        ...data,
+        lines: [{ ...line, calcInput: { ...line.calcInput, partner: 'SWORD' } }],
+      },
+      branding,
+    );
+    expect(sword).toContain('Passenger elevator (Sword)');
+    const older = buildQuotationHtml(data, branding);
+    expect(older).not.toContain('(Sword)');
+    expect(older).not.toContain('(FUJI)');
+  });
+
+  it('prints it in the Product row of the warranty certificate, from the technical block', () => {
+    const product = techRowCells({ productType: 'PASSENGER', partner: 'SWORD' });
+    expect(product[0]).toEqual({ label: 'Product', value: 'Passenger elevator (Sword)' });
+    expect(techRowCells({ productType: 'PASSENGER' })[0]?.value).toBe(
+      'Passenger elevator',
+    );
+  });
+
+  it('names FUJI too, and leaves a label alone without a partner', () => {
+    expect(withPartner('Car lift', 'FUJI')).toBe('Car lift (FUJI)');
+    expect(withPartner('Car lift', undefined)).toBe('Car lift');
   });
 });
 

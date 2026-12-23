@@ -66,6 +66,7 @@ describe('Site survey -> customer + project', () => {
       floors: 'B+G+11',
       productType: 'PASSENGER',
       capacityKg: 630,
+      partner: 'SWORD',
     });
 
   beforeAll(async () => {
@@ -122,7 +123,11 @@ describe('Site survey -> customer + project', () => {
   it('opens a new customer and a LEAD project, and links the sheet', async () => {
     if (!available) return;
     const survey = await newSurvey('Bole Plaza');
-    expect(survey).toMatchObject({ productType: 'PASSENGER', capacityKg: 630 });
+    expect(survey).toMatchObject({
+      productType: 'PASSENGER',
+      capacityKg: 630,
+      partner: 'SWORD',
+    });
 
     const { customerId, projectId } = await repo.convert(
       tenantId,

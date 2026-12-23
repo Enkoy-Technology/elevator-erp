@@ -8,6 +8,7 @@ import { Type } from 'class-transformer';
 import {
   IsDateString,
   IsDefined,
+  IsIn,
   IsInt,
   IsObject,
   IsOptional,
@@ -24,6 +25,7 @@ import {
 
 import { IsEthiopianPhoneConstraint } from '../../../common/dto/phone';
 import { CreateCustomerDto } from '../../customers/dto/create-customer.dto';
+import { PARTNERS, type Partner } from '../../elevator-calc/types';
 import { CreateProjectDto } from '../../projects/dto/create-project.dto';
 
 // Same date-only shape as CreateRateVersionDto: the regex pins the format,
@@ -131,6 +133,12 @@ export class CreateSiteSurveyDto {
   @Min(320)
   @Max(5000)
   capacityKg?: number;
+
+  /** Whose lift: FUJI or SWORD. Null clears it on an edit. */
+  @ApiPropertyOptional({ enum: PARTNERS, example: 'FUJI' })
+  @IsOptional()
+  @IsIn(PARTNERS)
+  partner?: Partner;
 }
 
 /**

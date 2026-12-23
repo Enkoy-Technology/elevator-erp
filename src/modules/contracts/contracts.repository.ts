@@ -71,7 +71,10 @@ export type ContractEquipmentRow = Pick<
   | 'tractionMachineType'
   | 'controlSystem'
   | 'powerSupply'
->;
+> & {
+  /** Whose lift it is, from the line's stored calculation; null before 2026-12-23. */
+  partner: string | null;
+};
 
 /** `document_sequences.kind` for this document type — see the table's own doc comment. */
 const CONTRACT_SEQUENCE_KIND = 'CONTRACT';
@@ -496,6 +499,7 @@ export class ContractsRepository {
           tractionMachineType: proformaLines.tractionMachineType,
           controlSystem: proformaLines.controlSystem,
           powerSupply: proformaLines.powerSupply,
+          partner: sql<string | null>`${proformaLines.calcInput}->>'partner'`,
         })
         .from(proformaLines)
         .where(eq(proformaLines.proformaId, proformaId))

@@ -28,6 +28,7 @@ const survey = (over: Partial<SiteSurveyRecord> = {}): SiteSurveyRecord => ({
   units: '1',
   productType: null,
   capacityKg: null,
+  partner: null,
   customerId: null,
   projectId: null,
   seenAt: null,

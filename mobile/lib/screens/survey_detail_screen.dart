@@ -192,6 +192,11 @@ class _SurveyDetailScreenState extends State<SurveyDetailScreen> {
                 plain: true,
               ),
               _spec(
+                'Partner',
+                s.partner == null ? null : (partners[s.partner] ?? s.partner),
+                plain: true,
+              ),
+              _spec(
                 'Product',
                 s.productType == null ? null : productLabel(s.productType!),
                 plain: true,

@@ -4,6 +4,7 @@ import {
   PRODUCT_LABELS,
   printsMachineRoom,
   specLabel,
+  withPartner,
 } from './commercial-document';
 import {
   esc,
@@ -167,8 +168,12 @@ export const buildTechnicalProposalHtml = (
 
   // Anything that is not a stored enum string (missing, or a malformed jsonb
   // payload) prints as an em dash rather than "[object Object]".
-  const productLabel =
+  const productName =
     typeof product === 'string' ? (PRODUCT_LABELS[product] ?? product) : '—';
+  const productLabel =
+    typeof product === 'string'
+      ? withPartner(productName, stored.partner)
+      : '—';
 
   const dutyRows = renderRows(
     input,
@@ -187,7 +192,7 @@ export const buildTechnicalProposalHtml = (
   // of printing a table with nothing but a header in it.
   const geometryHtml = geometryRows
     ? specTable(geometryRows)
-    : `<div class="notes">This product is quoted as a flat-priced ${esc(productLabel.toLowerCase())} and carries no EN 81 lift geometry: there is no car, shaft, counterweight or guide rail to specify. Site dimensions are confirmed by survey before manufacture.</div>`;
+    : `<div class="notes">This product is quoted as a flat-priced ${esc(withPartner(productName.toLowerCase(), stored.partner))} and carries no EN 81 lift geometry: there is no car, shaft, counterweight or guide rail to specify. Site dimensions are confirmed by survey before manufacture.</div>`;
 
   const bodyHtml = `
   ${renderReferencePlate([

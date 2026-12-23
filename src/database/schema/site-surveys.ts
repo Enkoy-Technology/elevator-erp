@@ -73,6 +73,12 @@ export const siteSurveys = pgTable(
     productType: text('product_type'),
     /** Rated load, kilograms, if the customer said. */
     capacityKg: integer('capacity_kg'),
+    /**
+     * Whose lift, FUJI or SWORD, as the salesperson picked it (client,
+     * 2026-12-23). Null on sheets from before then and when not picked; the
+     * quotation starts at FUJI then.
+     */
+    partner: text('partner'),
     /** Set by converting the sheet; both null until then. */
     customerId: uuid('customer_id'),
     projectId: uuid('project_id'),

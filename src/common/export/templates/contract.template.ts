@@ -10,6 +10,7 @@ import {
   PRODUCT_LABELS,
   printsMachineRoom,
   printsTractionDrive,
+  withPartner,
 } from './commercial-document';
 import { formatEtb } from './money-format';
 import { fmtDate } from './quotation.template';
@@ -52,6 +53,8 @@ export interface ContractEquipmentLine {
   tractionMachineType?: string | null;
   controlSystem?: string | null;
   powerSupply?: string | null;
+  /** FUJI or SWORD, printed beside the product; absent on older lines. */
+  partner?: string | null;
 }
 
 /** One row of the agreed payment schedule — their Article 5. */
@@ -200,7 +203,10 @@ const equipmentTable = (
     // product not listed falls back to its own value.
     return [
       String(line.quantity),
-      PRODUCT_LABELS[line.productType] ?? line.productType,
+      withPartner(
+        PRODUCT_LABELS[line.productType] ?? line.productType,
+        line.partner,
+      ),
       line.specSummary ?? '—',
       details || '—',
     ];
