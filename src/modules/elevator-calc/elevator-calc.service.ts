@@ -188,7 +188,11 @@ export class ElevatorCalcService {
     return {
       // Documents fed only by the technical block (the warranty certificate)
       // print the partner from here.
-      technical: { ...technical, partner: input.partner },
+      technical: {
+        ...technical,
+        partner: input.partner,
+        ...(sword ? { pitDepthMm: SWORD_PIT_MM } : {}),
+      },
       formula: {
         text: renderFormula(applied, productValues),
         working: `${renderFormula(applied, {
@@ -664,6 +668,9 @@ const withTypedTravel = (
  * ponytail: a constant; a Settings field if the client starts changing it.
  */
 const SWORD_BASE_PREMIUM_ETB = 1_000_000;
+
+/** Every Sword passenger-class lift's pit (client, 2026-12-24: the AFRICON quote's 1500, whatever the speed). */
+const SWORD_PIT_MM = 1500;
 
 /** Floor pitch when only the floor count is known — the client's 3,500 mm per floor. */
 const FLOOR_HEIGHT_M = 3.5;

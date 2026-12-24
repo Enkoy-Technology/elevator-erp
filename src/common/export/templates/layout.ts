@@ -1,5 +1,6 @@
 import type { TenantBranding } from '../document-pdf.service';
 import { LETTERHEAD_LOGO_DATA_URI } from '../assets/letterhead-logo';
+import { SWORD_LOGO_DATA_URI } from '../assets/sword-images';
 import { ETHIOPIC_FONT_FACE_CSS } from './fonts';
 
 const DEFAULT_PRIMARY = '#1B2A4A';
@@ -201,6 +202,8 @@ export interface LayoutOptions {
   coverLines?: readonly string[];
   /** A cover page of its own: the title band alone on page one, the document from page two. Defaults to on whenever there are cover lines. */
   cover?: boolean;
+  /** Sword's mark beside the letterhead, as on the client's Sword quote (2026-12-24). */
+  swordLogo?: boolean;
 }
 
 /**
@@ -226,6 +229,7 @@ export const renderLayout = (opts: LayoutOptions): string => {
     footerNote,
     coverLines = [],
     cover = coverLines.length > 0,
+    swordLogo = false,
   } = opts;
   const b = asDocumentBranding(branding);
   const primary = sanitizeHex(b?.primaryColor);
@@ -249,7 +253,7 @@ export const renderLayout = (opts: LayoutOptions): string => {
   // The letterhead mark is the company's own file, shipped in the code
   // (see assets/letterhead-logo.ts) — not the settings logo, which serves
   // the screens. Centred, alone.
-  const headerHtml = `<div style="text-align:center;"><img src="${LETTERHEAD_LOGO_DATA_URI}" alt="" style="max-height:18mm;max-width:120mm;width:auto;height:auto;display:inline-block;" /></div>`;
+  const headerHtml = `<div style="text-align:center;">${swordLogo ? `<img src="${SWORD_LOGO_DATA_URI}" alt="" style="max-height:10mm;width:auto;height:auto;display:inline-block;vertical-align:middle;margin-right:8mm;" />` : ''}<img src="${LETTERHEAD_LOGO_DATA_URI}" alt="" style="max-height:18mm;max-width:${swordLogo ? '100mm;vertical-align:middle' : '120mm'};width:auto;height:auto;display:inline-block;" /></div>`;
 
   // The client's own footer: the address on one line, the page number and
   // "Tel:" with both numbers on the next, centred and bold. Nothing else.
@@ -478,6 +482,12 @@ export const renderLayout = (opts: LayoutOptions): string => {
     color: var(--ink-soft); font-variant-numeric: tabular-nums;
   }
   .terms td:first-child { width: 42%; color: var(--ink-soft); }
+  /* Sword's sheet: the label column, then a column per lift. */
+  .sheet { margin-bottom: 10px; page-break-inside: avoid; }
+  .sheet td:first-child, .sheet th:first-child { width: 36%; }
+  .decoration { table-layout: fixed; page-break-inside: avoid; }
+  .decoration th, .decoration td { text-align: center; vertical-align: middle; }
+  .decoration img { max-height: 70mm; max-width: 100%; }
 
   /* Payment schedule: percent, what it is for, and the event it falls due
      on — the three things their page 1 states as a sentence each. */

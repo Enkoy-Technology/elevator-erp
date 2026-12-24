@@ -1,26 +1,117 @@
+import { TextRun, type Table } from 'docx';
+
+import { SWORD_DECORATION } from '../assets/sword-images';
 import {
   commercialTermRows,
   lineCells,
+  onSwordSheet,
+  printsFujiAppendix,
   specHeading,
   specRows,
+  swordHeading,
+  swordSheet,
   type CommercialDocumentOptions,
+  type SheetSection,
 } from './commercial-document';
 import {
   dataTable,
   fineprint,
+  gap,
   heading,
   notesBox,
   paletteOf,
   partiesTable,
+  picture,
   plateTable,
   prose,
+  run,
   signatureBlock,
+  SOFT,
   specTable,
   termsList,
   totalsTable,
   type Block,
+  type DocxPalette,
 } from './docx-layout';
 import { formatEtb, formatQuantity } from './money-format';
+import {
+  SWORD_OPTIONAL_FUNCTIONS,
+  swordStandardFunctionRows,
+} from './sword-sheet';
+
+/** The compact tables' 9px, in docx half-points. */
+const COMPACT_SIZE = 14;
+/** `.sheet`'s 10px under each table, in twips. */
+const SHEET_GAP = 150;
+
+/** One of Sword's sheet tables: the numbered label, then a column per lift. */
+const sheetTable = (section: SheetSection, palette: DocxPalette): Table =>
+  dataTable(
+    [
+      { header: section.title, width: 36 },
+      ...section.columns.map((column) => ({
+        header: column,
+        width: 64 / section.columns.length,
+      })),
+    ],
+    section.rows.map(([label, values], i) => [
+      [
+        run(String(i + 1), { size: COMPACT_SIZE, color: SOFT }),
+        new TextRun({ text: '\t', size: COMPACT_SIZE }),
+        run(label, { size: COMPACT_SIZE }),
+      ],
+      ...values,
+    ]),
+    palette,
+    { compact: true },
+  );
+
+/** renderSwordAppendix, in Word: the functions lists, then the decoration pictures. */
+const swordAppendix = (
+  lines: CommercialDocumentOptions['lines'],
+  palette: DocxPalette,
+): Block[] => [
+  heading(swordHeading('Functions', lines), palette, { pageBreakBefore: true }),
+  dataTable(
+    [
+      { header: 'No.', width: 8, num: true },
+      { header: 'Standard Functions', width: 42 },
+      { header: 'No.', width: 8, num: true },
+      { header: 'Standard Functions', width: 42 },
+    ],
+    swordStandardFunctionRows().map((row) => [...row]),
+    palette,
+    { compact: true },
+  ),
+  gap(SHEET_GAP),
+  dataTable(
+    [
+      { header: 'No.', width: 8, num: true },
+      { header: 'Optional Functions (with Extra Cost)', width: 72 },
+      { header: 'Included', width: 20 },
+    ],
+    SWORD_OPTIONAL_FUNCTIONS.map(([name, included], i) => [
+      String(i + 1),
+      name,
+      included ? 'YES' : 'N/A',
+    ]),
+    palette,
+    { compact: true },
+  ),
+  heading(swordHeading('Decoration', lines), palette),
+  dataTable(
+    SWORD_DECORATION.map((p) => ({ header: p.label, width: 20 })),
+    [
+      // Ids 20+: the headers use 1-6 and the seal 9.
+      SWORD_DECORATION.map((p, i) => {
+        const image = picture(p.uri, 30, 60, 20 + i, p.label);
+        return image ? [image] : '';
+      }),
+    ],
+    palette,
+    { compact: true },
+  ),
+];
 
 /**
  * renderCommercialBody, in Word: the same pages in the same order from the
@@ -33,13 +124,19 @@ export const commercialDocxBody = (o: CommercialDocumentOptions): Block[] => {
   const palette = paletteOf(o.branding);
   const terms = commercialTermRows(o.terms);
   const payments = o.paymentTerms ?? [];
-  const many = o.lines.length > 1;
 
+  const many = o.lines.length > 1;
+  // A lift on Sword's sheet is printed there; the rest keep their number.
+  const firstSpec = o.lines.findIndex((line) => !onSwordSheet(line));
+  const sheet = swordSheet(o.lines);
   const specPages = o.lines.flatMap((line, index) => {
+    if (onSwordSheet(line)) {
+      return [];
+    }
     const rows = specRows(line);
     return [
       heading(specHeading(line, index, many), palette, {
-        pageBreakBefore: index === 0,
+        pageBreakBefore: index === firstSpec,
       }),
       rows.length > 0
         ? specTable(rows, palette)
@@ -47,10 +144,25 @@ export const commercialDocxBody = (o: CommercialDocumentOptions): Block[] => {
     ];
   });
 
+  const sheetPages: Block[] =
+    sheet.length === 0
+      ? []
+      : [
+          heading('Basic Information', palette, {
+            pageBreakBefore: firstSpec === -1,
+          }),
+          ...sheet.flatMap((section) => [
+            sheetTable(section, palette),
+            gap(SHEET_GAP),
+          ]),
+        ];
   // Pages 3+: the tenant's prose, then the component table, from a page of
   // their own.
-  const sections = (o.boilerplate ?? []).filter((s) => s.title || s.body);
-  const components = o.components ?? [];
+  const fuji = printsFujiAppendix(o.lines);
+  const sections = fuji
+    ? (o.boilerplate ?? []).filter((s) => s.title || s.body)
+    : [];
+  const components = fuji ? (o.components ?? []) : [];
   // The first block of the appendix opens its page.
   const appendix: Block[] = [
     ...sections.flatMap((section, i) => [
@@ -155,6 +267,9 @@ export const commercialDocxBody = (o: CommercialDocumentOptions): Block[] => {
     ...signatureBlock(o.branding),
 
     ...specPages,
+    ...sheetPages,
+    // Sword's pages stay together, ahead of FUJI's.
+    ...(o.lines.some(onSwordSheet) ? swordAppendix(o.lines, palette) : []),
     ...appendix,
   ];
 };

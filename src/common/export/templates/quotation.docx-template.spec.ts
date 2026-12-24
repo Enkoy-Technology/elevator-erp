@@ -2,6 +2,7 @@ import { Document, Packer } from 'docx';
 import zlib from 'node:zlib';
 
 import type { TenantBranding } from '../document-pdf.service';
+import { SWORD_LOGO_DATA_URI } from '../assets/sword-images';
 import { buildQuotationDocx } from './quotation.docx-template';
 import type { QuotationTemplateData } from './quotation.template';
 
@@ -11,12 +12,14 @@ import type { QuotationTemplateData } from './quotation.template';
  * off the first occurrence of its name — the same zlib trick
  * document-docx.service.spec.ts uses, without the central-directory walk.
  */
-const documentXml = async (doc: Document): Promise<string> => {
+const documentXml = async (
+  doc: Document,
+  name = 'word/document.xml',
+): Promise<string> => {
   const buf = await Packer.toBuffer(doc);
-  const name = 'word/document.xml';
   const header = buf.indexOf(name) - 30;
   if (buf.readUInt32LE(header) !== 0x04034b50) {
-    throw new Error('zip local header not found for word/document.xml');
+    throw new Error(`zip local header not found for ${name}`);
   }
   const size = buf.readUInt32LE(header + 18);
   const start = header + 30 + name.length + buf.readUInt16LE(header + 28);
@@ -189,5 +192,51 @@ describe('buildQuotationDocx', () => {
     // access (jest has no fetch/http mocked and would fail loudly if this
     // template attempted an HTTP call).
     expect(() => buildQuotationDocx(data, branding)).not.toThrow();
+  });
+  it("prints a Sword quote's sheet, functions and pictures in Word too, and none of FUJI's pages", async () => {
+    const sword = {
+      sequence: 1,
+      productType: 'PASSENGER',
+      quantity: 1,
+      calcInput: { partner: 'SWORD', capacityKg: 1150, speedMs: 1.75, machineRoomType: 'MR', doorType: 'CENTER_OPEN', doorWidthMm: 1100 },
+      technicalSpec: { productType: 'PASSENGER', shaftWidthMm: 2250, shaftDepthMm: 1950, pitDepthMm: 1500 },
+    };
+    const doc = buildQuotationDocx(
+      {
+        ...data,
+        lines: [sword],
+        components: [{ componentName: 'Traction machine', brand: 'FUJI JAPAN' }],
+      },
+      branding,
+    );
+    const xml = await documentXml(doc);
+    // Headings are set in capitals.
+    for (const text of ['BASIC INFORMATION', 'S700P', 'XO-CON8642MR', '2250*1950mm', 'FUNCTIONS', 'Brake Detection', 'DECORATION']) {
+      expect(xml).toContain(text);
+    }
+    expect(xml).not.toContain('FUJI JAPAN');
+    expect(await documentXml(doc, 'word/header1.xml')).toContain('Sword logo');
+    expect(
+      await documentXml(buildQuotationDocx(data, branding), 'word/header1.xml'),
+    ).not.toContain('Sword logo');
+
+    // Word repairs a file whose pictures share an id: the letterhead,
+    // watermark and Sword logo in both headers, the seal, the five pictures.
+    const png = SWORD_LOGO_DATA_URI;
+    const full = buildQuotationDocx(
+      { ...data, lines: [sword] },
+      { ...branding, watermarkUrl: png, stampUrl: png } as TenantBranding,
+    );
+    const ids = (
+      await Promise.all(
+        ['word/document.xml', 'word/header1.xml', 'word/header2.xml'].map(
+          (name) => documentXml(full, name),
+        ),
+      )
+    ).flatMap((part) =>
+      [...part.matchAll(/<wp:docPr id="(\d+)"/g)].map((m) => m[1]),
+    );
+    expect(ids).toHaveLength(6 + 1 + 5);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });

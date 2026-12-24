@@ -1,7 +1,9 @@
 import type { TenantBranding } from '../document-pdf.service';
+import { SWORD_LOGO_DATA_URI } from '../assets/sword-images';
 import {
   documentReferenceCode,
   monthsLabel,
+  swordSheet,
   withPartner,
   type DocumentLineData,
 } from './commercial-document';
@@ -428,6 +430,99 @@ describe('the partner beside the product (client, 2026-12-23)', () => {
   it('names FUJI too, and leaves a label alone without a partner', () => {
     expect(withPartner('Car lift', 'FUJI')).toBe('Car lift (FUJI)');
     expect(withPartner('Car lift', undefined)).toBe('Car lift');
+  });
+});
+
+describe("Sword's own sheet (client, 2026-12-24: the AFRICON quote)", () => {
+  const sword = (extra: Partial<DocumentLineData> = {}, calc: Record<string, unknown> = {}): DocumentLineData => ({
+    ...line,
+    ...extra,
+    calcInput: { ...line.calcInput, partner: 'SWORD', ...calc },
+    technicalSpec: { ...line.technicalSpec, pitDepthMm: 1500 },
+  });
+  const appendix = {
+    boilerplate: [{ title: 'Standards', body: 'EN 81-20 prose' }],
+    components: [{ componentName: 'Traction machine', brand: 'FUJI JAPAN' }],
+  };
+  const rows = (section: { rows: ReadonlyArray<readonly [string, readonly string[]]> }) =>
+    Object.fromEntries(section.rows);
+
+  it("prints a Sword quote's lifts on Sword's sheet, with its functions and pictures and none of FUJI's pages", () => {
+    const html = buildQuotationHtml(
+      { ...data, ...appendix, lines: [sword(), sword({ sequence: 2 })] },
+      branding,
+    );
+    for (const text of ['Basic Information', 'Main Feature', 'S700P', 'XO-CON8642MR', '2P-CO', '1500mm', 'XO-Z0394(L)', 'L1, L2', 'Single Door', 'Brake Detection', 'Optional Functions (with Extra Cost)', 'Decoration']) {
+      expect(html).toContain(text);
+    }
+    expect(html).toContain(SWORD_LOGO_DATA_URI);
+    expect(html).not.toContain('FUJI JAPAN');
+    expect(html).not.toContain('EN 81-20 prose');
+    // The old spec table is not printed for a lift on the sheet.
+    expect(html).not.toContain('Depth of Pit (mm)');
+  });
+
+  it("keeps FUJI's spec table, pages and letterhead for a FUJI quote", () => {
+    const html = buildQuotationHtml({ ...data, ...appendix }, branding);
+    expect(html).toContain('FUJI JAPAN');
+    expect(html).toContain('Depth of Pit (mm)');
+    expect(html).not.toContain('Basic Information');
+    expect(html).not.toContain(SWORD_LOGO_DATA_URI);
+  });
+
+  it("prints both on a quote with FUJI and Sword lifts, each partner's pages together and labelled", () => {
+    const fuji = { ...line, sequence: 2, calcInput: { ...line.calcInput, partner: 'FUJI' } };
+    const html = buildQuotationHtml(
+      { ...data, ...appendix, lines: [sword(), fuji, sword({ sequence: 3 })] },
+      branding,
+    );
+    expect(html).toContain('Basic Information');
+    // The FUJI lift keeps its own number.
+    expect(html).toContain('Specification — 2. Passenger elevator (FUJI)');
+    // A list of the Sword lifts, never a range that takes in L2.
+    expect(html).toContain('>L1, L3<');
+    expect(html).toContain('Functions — L1, L3');
+    expect(html).toContain('Decoration — L1, L3');
+    expect(html.indexOf('Decoration — L1, L3')).toBeLessThan(html.indexOf('FUJI JAPAN'));
+  });
+
+  it('prints a through car as one', () => {
+    const [main] = swordSheet([sword({ entranceCount: 2 })]);
+    expect(rows(main!)['Door Arrangement']).toEqual(['Through Door']);
+  });
+
+  it('leaves a Sword car lift on the spec table: it has no cabin to finish', () => {
+    expect(swordSheet([sword({ productType: 'CAR_LIFT' })])).toEqual([]);
+  });
+
+  it('names what it knows and nothing it does not', () => {
+    const [main] = swordSheet([
+      sword({ productType: 'HOSPITAL' }, { machineRoomType: 'MRL', doorType: 'SWING' }),
+      sword({ sequence: 2 }),
+    ]);
+    const main1 = rows(main!);
+    // Only the passenger lift's model and the MR controller are known.
+    expect(main1['Elevator Type']).toEqual(['Hospital elevator', 'S700P']);
+    expect(main1['Control System']).toEqual(['—', 'XO-CON8642MR']);
+    expect(main1['Door Opening Type']).toEqual(['Side opening', '2P-CO']);
+    const [mrlOnly] = swordSheet([sword({}, { machineRoomType: 'MRL' })]);
+    expect(rows(mrlOnly!)['Control System']).toBeUndefined();
+  });
+
+  it('starts a new table past four lifts, with the same rows in each', () => {
+    const sheet = swordSheet([
+      ...[1, 2, 3, 4].map((sequence) => sword({ sequence })),
+      sword({ sequence: 5 }, { machineRoomType: 'MRL' }),
+    ]);
+    const mains = sheet.filter((section) => section.title === 'Main Feature');
+    expect(mains.map((section) => section.columns)).toEqual([
+      ['L1', 'L2', 'L3', 'L4'],
+      ['L5'],
+    ]);
+    expect(mains[1]!.rows.map(([label]) => label)).toEqual(
+      mains[0]!.rows.map(([label]) => label),
+    );
+    expect(rows(mains[1]!)['Control System']).toEqual(['—']);
   });
 });
 

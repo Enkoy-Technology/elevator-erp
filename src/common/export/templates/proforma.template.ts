@@ -1,6 +1,7 @@
 import type { TenantBranding } from '../document-pdf.service';
 import {
   documentReferenceCode,
+  isSwordLine,
   renderCommercialBody,
   type CommercialDocumentOptions,
   type CommercialTermsData,
@@ -111,6 +112,7 @@ export const proformaBody = (
 /** The proforma's cover lines and fine print, shared by both formats. */
 export const proformaFrame = (d: ProformaTemplateData) => ({
   documentTitle: 'PROFORMA INVOICE',
+  swordLogo: d.lines?.some(isSwordLine) ?? false,
   coverLines: ['Project', d.projectName],
   footerNote: `This proforma invoice is valid until ${fmtDate(d.validUntil)}. Prices in ETB.`,
 });

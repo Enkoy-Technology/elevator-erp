@@ -9,6 +9,7 @@ import {
   type DocumentAppendixContent,
   type DocumentLineData,
   type PaymentTermData,
+  isSwordLine,
   withPartner,
 } from './commercial-document';
 import { renderLayout } from './layout';
@@ -206,6 +207,7 @@ export const quotationBody = (
 /** The quotation's cover lines and fine print, shared by both formats. */
 export const quotationFrame = (d: QuotationTemplateData) => ({
   documentTitle: 'QUOTATION',
+  swordLogo: d.lines?.some(isSwordLine) ?? false,
   coverLines: ['Project', d.projectName],
   footerNote: `This quotation is valid until ${fmtDate(d.validUntil)}. Prices in ETB.`,
 });

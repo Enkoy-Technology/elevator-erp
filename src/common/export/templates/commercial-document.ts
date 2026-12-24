@@ -1,3 +1,4 @@
+import { SWORD_DECORATION } from '../assets/sword-images';
 import type { TenantBranding } from '../document-pdf.service';
 import {
   esc,
@@ -7,6 +8,17 @@ import {
   type ReferenceField,
 } from './layout';
 import { formatAmount, formatEtb, formatQuantity } from './money-format';
+import {
+  SWORD_CONTROL_SYSTEM,
+  SWORD_DOOR_OPENING,
+  SWORD_FIXED_SECTIONS,
+  SWORD_MODEL,
+  SWORD_OPTIONAL_FUNCTIONS,
+  SWORD_SHAFT_STRUCTURE,
+  SWORD_STANDARD_CODE,
+  swordDoorArrangement,
+  swordStandardFunctionRows,
+} from './sword-sheet';
 
 /**
  * The client's real 8-page proforma, as a data contract.
@@ -17,6 +29,8 @@ import { formatAmount, formatEtb, formatQuantity } from './money-format';
  * commercial offer (line-item table + totals + terms), page 2 is the
  * specification table (one per line, their nineteen rows plus Entrances),
  * pages 3+ are the tenant's boilerplate prose and the component/brand table.
+ * A Sword lift prints on Sword's own sheet instead, followed by its functions
+ * and pictures, and an all-Sword quote drops FUJI's pages (2026-12-24).
  *
  * Pure: every function in this file takes data and returns a string. Nothing
  * here queries — the appendix content arrives already loaded (see
@@ -570,12 +584,263 @@ export const specHeading = (
 const renderSpecPage = (lines: readonly DocumentLineData[]): string => {
   const many = lines.length > 1;
   return lines
-    .map(
-      (line, index) =>
-        `<h2>${esc(specHeading(line, index, many))}</h2>${renderSpecTable(line)}`,
+    .map((line, index) =>
+      // A lift on Sword's sheet is printed there; the rest keep their number.
+      onSwordSheet(line)
+        ? ''
+        : `<h2>${esc(specHeading(line, index, many))}</h2>${renderSpecTable(line)}`,
     )
     .join('');
 };
+
+export const isSwordLine = (line: DocumentLineData): boolean =>
+  line.calcInput?.partner === 'SWORD';
+
+/**
+ * The lifts Sword's own sheet describes. Mirrors usesPassengerTable in
+ * modules/elevator-calc/passenger-table.ts; a Sword car lift or escalator
+ * has no cabin to finish, so it keeps the spec table above.
+ */
+const SWORD_SHEET_PRODUCTS: readonly string[] = [
+  'PASSENGER',
+  'HOSPITAL',
+  'PANORAMIC',
+  'HOME',
+  'CARGO',
+];
+
+export const onSwordSheet = (line: DocumentLineData): boolean =>
+  isSwordLine(line) &&
+  SWORD_SHEET_PRODUCTS.includes(
+    String(line.productType ?? line.technicalSpec?.productType),
+  );
+
+/**
+ * FUJI's pages 3+ (its prose and the "FUJI JAPAN" component table) print
+ * unless every calculated lift is Sword's (client, 2026-12-24).
+ */
+export const printsFujiAppendix = (
+  lines: readonly DocumentLineData[],
+): boolean =>
+  !lines.some(isSwordLine) ||
+  lines.some((line) => line.calcInput != null && !isSwordLine(line));
+
+/** One titled table of Sword's sheet: a label column, then one per lift. */
+export interface SheetSection {
+  title: string;
+  columns: readonly string[];
+  rows: ReadonlyArray<readonly [string, readonly string[]]>;
+}
+
+/** "2250*1950mm", their way; null unless every part is there. */
+const starred = (parts: readonly unknown[]): string | null => {
+  const present = parts.map(text);
+  return present.every((part): part is string => part !== null)
+    ? `${present.join('*')}mm`
+    : null;
+};
+
+/** A row per figure, a value per lift; a figure no lift has is dropped, one a lift lacks prints "—". */
+const perLift = (
+  lifts: readonly DocumentLineData[],
+  rows: ReadonlyArray<
+    readonly [string, (line: DocumentLineData) => string | null]
+  >,
+): ReadonlyArray<readonly [string, readonly string[]]> =>
+  rows
+    .map(([label, value]) => [label, lifts.map(value)] as const)
+    .filter(([, values]) => values.some((value) => value !== null))
+    .map(([label, values]) => [label, values.map((value) => value ?? '—')]);
+
+const mainFeatureRows = (
+  lifts: readonly DocumentLineData[],
+): ReadonlyArray<readonly [string, readonly string[]]> =>
+  perLift(lifts, [
+    [
+      'Elevator Type',
+      (line) => {
+        const product = String(line.productType ?? line.technicalSpec?.productType);
+        return SWORD_MODEL[product] ?? productLabel(product);
+      },
+    ],
+    ['Quantity', (line) => text(line.quantity)],
+    [
+      'Capacity',
+      // 0 is the calculator's placeholder for no rated load.
+      (line) => (line.calcInput?.capacityKg ? `${text(line.calcInput.capacityKg)}kg` : null),
+    ],
+    [
+      'Speed',
+      (line) => (line.calcInput?.speedMs == null ? null : `${text(line.calcInput.speedMs)}m/s`),
+    ],
+    ['No. of Floors/Stops/Openings', (line) => text(line.floorsStopsDoors)],
+    [
+      'Rise',
+      (line) =>
+        typeof line.calcInput?.travelHeightM === 'number'
+          ? `${line.calcInput.travelHeightM}m`
+          : null,
+    ],
+    ['Standard Code', () => SWORD_STANDARD_CODE],
+    ['Machine Room Location', (line) => text(line.calcInput?.machineRoomType)],
+    [
+      'Control System',
+      (line) => SWORD_CONTROL_SYSTEM[String(line.calcInput?.machineRoomType)] ?? null,
+    ],
+    ['Operation Type', (line) => text(line.controlSystem)],
+    ['Motor Type', (line) => text(line.tractionMachineType)],
+    ['Power Supply', (line) => text(line.powerSupply)],
+    ['Shaft Structure', () => SWORD_SHAFT_STRUCTURE],
+    ['Door Arrangement', (line) => swordDoorArrangement(line.entranceCount)],
+    [
+      'Door Opening Type',
+      (line) => {
+        const door = String(line.calcInput?.doorType);
+        return SWORD_DOOR_OPENING[door] ?? DOOR_TYPE_LABELS[door] ?? null;
+      },
+    ],
+  ]);
+
+const dimensionRows = (
+  lifts: readonly DocumentLineData[],
+): ReadonlyArray<readonly [string, readonly string[]]> =>
+  perLift(lifts, [
+    [
+      'Shaft Dimensions (W*D)',
+      (line) => starred([line.technicalSpec?.shaftWidthMm, line.technicalSpec?.shaftDepthMm]),
+    ],
+    [
+      'Clear internal cabin dimensions (W*D*H)',
+      (line) =>
+        starred([
+          line.technicalSpec?.carWidthMm,
+          line.technicalSpec?.carDepthMm,
+          line.technicalSpec?.carHeightMm,
+        ]),
+    ],
+    [
+      'Clear Door Opening (W*H)',
+      (line) => starred([line.calcInput?.doorWidthMm, line.doorHeightMm]),
+    ],
+    ['Overhead Space', (line) => starred([line.technicalSpec?.overheadClearanceMm])],
+    ['Pit Depth', (line) => starred([line.technicalSpec?.pitDepthMm])],
+  ]);
+
+/** "L1", "L4": the lifts on Sword's sheet, by their line number. */
+const swordLiftNames = (lines: readonly DocumentLineData[]): string[] =>
+  lines.flatMap((line, index) =>
+    onSwordSheet(line) ? [`L${line.sequence ?? index + 1}`] : [],
+  );
+
+/**
+ * A heading on Sword's pages; on a quote with other lines too it names the
+ * lifts it covers, so Sword's functions are not read as every lift's.
+ */
+export const swordHeading = (
+  title: string,
+  lines: readonly DocumentLineData[],
+): string =>
+  lines.every(onSwordSheet)
+    ? title
+    : `${title} — ${swordLiftNames(lines).join(', ')}`;
+
+/** Lifts side by side in one table; more than this and the columns get too narrow to read. */
+const LIFTS_PER_TABLE = 4;
+
+/**
+ * Sword's "Basic Information" (client, 2026-12-24), in their sections and
+ * wording: the lift's own figures a column per lift, then the finishes and
+ * panels every Sword lift shares. Empty when no line is on Sword's sheet.
+ */
+export const swordSheet = (
+  lines: readonly DocumentLineData[],
+): readonly SheetSection[] => {
+  const lifts = lines.filter(onSwordSheet);
+  if (lifts.length === 0) {
+    return [];
+  }
+  const names = swordLiftNames(lines);
+  // Rows are chosen over every lift, then cut into tables, so row 9 is the
+  // same figure in each of them.
+  const main = mainFeatureRows(lifts);
+  const dimensions = dimensionRows(lifts);
+  const slice = (
+    rows: ReadonlyArray<readonly [string, readonly string[]]>,
+    from: number,
+  ) =>
+    rows.map(
+      ([label, values]) =>
+        [label, values.slice(from, from + LIFTS_PER_TABLE)] as const,
+    );
+  const perLiftSections: SheetSection[] = [];
+  for (let i = 0; i < lifts.length; i += LIFTS_PER_TABLE) {
+    const columns = names.slice(i, i + LIFTS_PER_TABLE);
+    perLiftSections.push(
+      { title: 'Main Feature', columns, rows: slice(main, i) },
+      { title: 'Dimensions', columns, rows: slice(dimensions, i) },
+    );
+  }
+  // A list, not "L1–L4": a range would take in a FUJI lift between them.
+  const all = [names.join(', ')];
+  return [
+    ...perLiftSections,
+    ...SWORD_FIXED_SECTIONS.map((section) => ({
+      title: section.title,
+      columns: all,
+      rows: section.rows.map(([label, value]) => [label, [value]] as const),
+    })),
+  ];
+};
+
+const renderSheetSection = (section: SheetSection): string => {
+  const body = section.rows
+    .map(
+      ([label, values], index) =>
+        `<tr><td><span class="rowno">${index + 1}</span>${esc(label)}</td>` +
+        values.map((value) => `<td>${esc(value)}</td>`).join('') +
+        `</tr>`,
+    )
+    .join('');
+  return `<table class="lines compact sheet">
+    <thead><tr><th>${esc(section.title)}</th>${section.columns
+      .map((column) => `<th>${esc(column)}</th>`)
+      .join('')}</tr></thead>
+    <tbody>${body}</tbody>
+  </table>`;
+};
+
+const renderSwordSheet = (sections: readonly SheetSection[]): string =>
+  sections.length === 0
+    ? ''
+    : `<h2>Basic Information</h2>${sections.map(renderSheetSection).join('')}`;
+
+/** Sword's pages after the sheet: their functions lists and the decoration pictures. */
+const renderSwordAppendix = (lines: readonly DocumentLineData[]): string => `<div class="page-break">
+  <h2>${esc(swordHeading('Functions', lines))}</h2>
+  <table class="lines compact" style="margin-bottom:10px;">
+    <thead><tr><th class="num">No.</th><th>Standard Functions</th><th class="num">No.</th><th>Standard Functions</th></tr></thead>
+    <tbody>${swordStandardFunctionRows()
+      .map(
+        ([n1, f1, n2, f2]) =>
+          `<tr><td class="num">${n1}</td><td>${esc(f1)}</td><td class="num">${n2}</td><td>${esc(f2)}</td></tr>`,
+      )
+      .join('')}</tbody>
+  </table>
+  <table class="lines compact">
+    <thead><tr><th class="num">No.</th><th>Optional Functions (with Extra Cost)</th><th>Included</th></tr></thead>
+    <tbody>${SWORD_OPTIONAL_FUNCTIONS.map(
+      ([name, included], index) =>
+        `<tr><td class="num">${index + 1}</td><td>${esc(name)}</td><td>${included ? '<b>YES</b>' : 'N/A'}</td></tr>`,
+    ).join('')}</tbody>
+  </table>
+  <h2>${esc(swordHeading('Decoration', lines))}</h2>
+  <table class="lines decoration">
+    <thead><tr>${SWORD_DECORATION.map((picture) => `<th>${esc(picture.label)}</th>`).join('')}</tr></thead>
+    <tbody><tr>${SWORD_DECORATION.map(
+      (picture) => `<td><img src="${picture.uri}" alt="${esc(picture.label)}" /></td>`,
+    ).join('')}</tr></tbody>
+  </table>
+</div>`;
 
 /**
  * Pages 3+. The boilerplate is the tenant's own prose, rendered from the one
@@ -639,6 +904,7 @@ export const renderCommercialBody = (o: CommercialDocumentOptions): string => `
 
   ${renderSignatureBlock(o.branding)}
 
-  <div class="page-break">${renderSpecPage(o.lines)}</div>
+  <div class="page-break">${renderSpecPage(o.lines)}${renderSwordSheet(swordSheet(o.lines))}</div>
 
-  ${renderAppendix(o)}`;
+  ${o.lines.some(onSwordSheet) ? renderSwordAppendix(o.lines) : ''}
+  ${printsFujiAppendix(o.lines) ? renderAppendix(o) : ''}`;

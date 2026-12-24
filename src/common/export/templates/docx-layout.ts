@@ -24,9 +24,11 @@ import {
   WidthType,
   type IBorderOptions,
   type ISectionOptions,
+  type ParagraphChild,
 } from 'docx';
 
 import { LETTERHEAD_LOGO_DATA_URI } from '../assets/letterhead-logo';
+import { SWORD_LOGO_DATA_URI } from '../assets/sword-images';
 import { readInlineImage, type InlineImage } from '../inline-image';
 import type { TenantBranding } from '../document-pdf.service';
 import { sanitizeHex, type DocumentBranding, type PartyBlock } from './layout';
@@ -214,6 +216,7 @@ const embeddable = (uri: string | null | undefined): InlineImage | null => {
 
 /** The letterhead, decoded once. */
 const LETTERHEAD = embeddable(LETTERHEAD_LOGO_DATA_URI);
+const SWORD_LOGO = embeddable(SWORD_LOGO_DATA_URI);
 
 /** CSS px at 96 dpi, which is what docx's image transformation takes. */
 const mmPx = (n: number): number => (n / 25.4) * 96;
@@ -237,6 +240,25 @@ const fit = (
     width: Math.round(image.width * scale),
     height: Math.round(image.height * scale),
   };
+};
+
+/** A picture shipped in the code (Sword's decoration), fitted inside its box; null if it will not embed. */
+export const picture = (
+  uri: string,
+  maxWmm: number,
+  maxHmm: number,
+  id: number,
+  name: string,
+): ImageRun | null => {
+  const image = embeddable(uri);
+  return image
+    ? new ImageRun({
+        type: image.type as 'png' | 'jpg',
+        data: image.data,
+        transformation: fit(image, maxWmm, maxHmm),
+        altText: { id: String(id), name },
+      })
+    : null;
 };
 
 // ---- blocks --------------------------------------------------------
@@ -615,7 +637,7 @@ export interface DocxColumn {
  */
 export const dataTable = (
   columns: readonly DocxColumn[],
-  rows: readonly (readonly (string | TextRun[])[])[],
+  rows: readonly (readonly (string | ParagraphChild[])[])[],
   palette: DocxPalette,
   opts: {
     header?: boolean;
@@ -929,7 +951,7 @@ export const signatureBlock = (
                       data: seal.data,
                       transformation: fit(seal, 160 / 3.78, 90 / 3.78),
                       // Every picture in the file carries its own id (the
-                      // headers use 1-4); Word repairs a file that repeats one.
+                      // headers use 1-6); Word repairs a file that repeats one.
                       altText: { id: '9', name: 'Company seal' },
                     }),
                   ],
@@ -1032,6 +1054,8 @@ export interface DocxDocumentOptions {
   footerNote?: string;
   /** The document's own blocks. */
   children: readonly Block[];
+  /** Sword's mark beside the letterhead, as layout.ts's swordLogo. */
+  swordLogo?: boolean;
 }
 
 /**
@@ -1055,6 +1079,7 @@ export const buildDocxDocument = (opts: DocxDocumentOptions): Document => {
   const phones = (b?.phones ?? []).filter(Boolean).join('/');
 
   const logo = LETTERHEAD;
+  const sword = opts.swordLogo ? SWORD_LOGO : null;
   const watermark = embeddable(b?.watermarkUrl);
   // Each section draws its own copy of the header, and every picture in the
   // file needs an id of its own, so each copy is numbered from `first`.
@@ -1064,12 +1089,24 @@ export const buildDocxDocument = (opts: DocxDocumentOptions): Document => {
         new Paragraph({
           alignment: AlignmentType.CENTER,
           children: [
+            ...(sword
+              ? [
+                  new ImageRun({
+                    type: sword.type as 'png' | 'jpg',
+                    data: sword.data,
+                    transformation: fit(sword, 60, 10),
+                    altText: { id: String(first + 2), name: 'Sword logo' },
+                  }),
+                  // A gap, as the PDF's 8mm margin.
+                  new TextRun({ text: '      ' }),
+                ]
+              : []),
             ...(logo
               ? [
                   new ImageRun({
                     type: logo.type as 'png' | 'jpg',
                     data: logo.data,
-                    transformation: fit(logo, 120, 18),
+                    transformation: fit(logo, sword ? 100 : 120, 18),
                     altText: { id: String(first), name: 'Logo' },
                   }),
                 ]
@@ -1184,7 +1221,8 @@ export const buildDocxDocument = (opts: DocxDocumentOptions): Document => {
   const sections: ISectionOptions[] = cover
     ? [
         coverSection,
-        { ...page(3), children: collapseMargins([...children, ...tail]) },
+        // Three picture ids per header (logo, watermark, Sword's mark).
+        { ...page(4), children: collapseMargins([...children, ...tail]) },
       ]
     : [
         {

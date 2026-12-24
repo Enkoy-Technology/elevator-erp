@@ -678,6 +678,7 @@ describe('ElevatorCalcService', () => {
         const sword = await priced({ ...request, partner: 'SWORD' });
         expect(sword.pricing.totalPrice).toBe(fuji.pricing.totalPrice);
         expect(sword.input.partner).toBe('SWORD');
+        expect(sword.technical.pitDepthMm).toBe(fuji.technical.pitDepthMm);
       }
     });
 
@@ -699,7 +700,21 @@ describe('ElevatorCalcService', () => {
         selectPassengerLift(1800, 1800).lift.loadKg,
       );
       expect(sword.notes.join(' ')).not.toContain('FUJI');
-      expect(sword.technical.pitDepthMm).toBeNull();
+    });
+
+    it("gives every Sword passenger-class lift the AFRICON quote's 1500 mm pit (client, 2026-12-24)", async () => {
+      const standard = await priced({
+        shaftWidthMm: 2250,
+        shaftDepthMm: 1950,
+        floors: 18,
+        speedMs: 1.75,
+        machineRoomType: 'MR',
+        partner: 'SWORD',
+      });
+      expect(standard.technical.pitDepthMm).toBe(1500);
+      // The classic path too: no shaft entered.
+      expect((await priced({ partner: 'SWORD' })).technical.pitDepthMm).toBe(1500);
+      expect((await priced({})).technical.pitDepthMm).not.toBe(1500);
     });
   });
 
